@@ -12,7 +12,7 @@
 import { SHEET, MATCH, PHYSICS, TEAMS, DIFFICULTY } from './config.js';
 import {
   makeStone, stepPhysics, sweepDeadStones, simulateShot, scoreEnd,
-  speedOf, anyMoving, clamp, lerp,
+  speedOf, anyMoving, clamp, lerp, inFreeGuardZone,
 } from './physics.js';
 import { chooseShot } from './ai.js';
 import { CurlingAudio } from './audio.js';
@@ -33,6 +33,8 @@ const state = {
   phase: 'menu',           // menu | aiming | aiAim | sliding | endSummary | matchSummary
   paused: false,
   difficulty: 'club',
+  mode: 'cpu',             // cpu | hotseat
+  endsChoice: MATCH.ends,  // 4 standard, 2 quick
   end: 1, endsTotal: MATCH.ends,
   score: { ember: 0, glacier: 0 },
   endScores: [],           // [{ember, glacier}] per finished end
@@ -44,7 +46,11 @@ const state = {
   sweepEffort: 0,
   brushTrails: [],
   particles: [],
-  aim: { angle: 0, spin: 0.55, power: 0, charging: false, path: null, restX: 0 },
+  aim: { angle: 0, spin: 0.55, power: 0, charging: false, chargeSource: null, path: null, restX: 0 },
+  preShotGuards: [],       // opposing FGZ guards before this delivery (five-stone rule)
+  preShotStones: [],       // every stone as it sat before this delivery (five-stone restore)
+  countingStone: null,     // stone currently counting, for the gold pulse
+  recorded: false,         // local record already written for this match
   calledWeight: null,      // 0..1 marker from the Guard/Draw/Takeout buttons
   aiTimer: 0, aiShot: null,
   summaryTimer: 0,
@@ -57,15 +63,33 @@ const state = {
 
 function other(team) { return team === 'ember' ? 'glacier' : 'ember'; }
 
+/** Is this team driven by a human at this screen right now? */
+function isHuman(team) { return state.mode === 'hotseat' || team === 'ember'; }
+
+/** Pro vs the CPU: aim help is deliberately thin (see drawAim). */
+function proAssistOff() {
+  return state.mode === 'cpu' && state.difficulty === 'pro';
+}
+
+/** Display name that fits the mode: You/Glacier vs Ember/Glacier. */
+function teamLabel(team) {
+  if (state.mode === 'hotseat') return TEAMS[team].name;
+  return team === 'ember' ? 'You' : 'Glacier';
+}
+
 function startMatch() {
   state.end = 1;
-  state.endsTotal = MATCH.ends;
+  state.endsTotal = state.endsChoice;
+  state.recorded = false;
   state.score = { ember: 0, glacier: 0 };
   state.endScores = [];
   state.hammer = 'ember';
   audio.ensure();
   startEnd();
-  banner('End 1 — you hold the hammer', 'Glacier throws first. Closest to the button scores.');
+  banner(state.mode === 'hotseat'
+      ? 'End 1 — Ember holds the hammer'
+      : 'End 1 — you hold the hammer',
+    `${teamLabel('glacier')} throws first. Closest to the button scores.`);
 }
 
 function startEnd() {
@@ -85,21 +109,24 @@ function beginTurn() {
   state.aim.power = 0;
   state.aim.charging = false;
   state.calledWeight = null;
-  if (state.turn === 'ember') {
+  if (isHuman(state.turn)) {
     state.phase = 'aiming';
     updateAimPreview();
-    hint(stonesLeft('ember') === 1 && state.hammer === 'ember'
-      ? 'Last stone — the hammer is yours. Make it count.'
-      : 'Your stone. Aim with the mouse, hold to charge weight, release to throw.');
+    const who = state.mode === 'hotseat' ? `${TEAMS[state.turn].name} to throw. ` : '';
+    hint(stonesLeft(state.turn) === 1 && state.hammer === state.turn
+      ? `${who}Last stone — the hammer. Make it count.`
+      : `${who}Aim with the mouse, hold to charge weight, release to throw.`);
   } else {
     state.phase = 'aiAim';
     state.aiTimer = 1.15;
     const shot = chooseShot(state.stones, 'glacier', stonesLeft('glacier'),
-      state.hammer, DIFFICULTY[state.difficulty]);
+      state.hammer, DIFFICULTY[state.difficulty], Math.random,
+      state.thrown.ember + state.thrown.glacier);
     state.aiShot = shot;
     state.aim = { ...state.aim, angle: shot.angle, spin: shot.spin, power: speedToPower(shot.speed) };
     updateAimPreview();
-    banner(`Glacier skip calls: ${shot.call}`, '');
+    if (state.keepBannerOnce) state.keepBannerOnce = false; // let a rules banner be read
+    else banner(`Glacier skip calls: ${shot.call}`, '');
   }
   syncHud();
 }
@@ -113,6 +140,19 @@ function powerToSpeed(power) {
 }
 
 function deliver(team, angle, speed, spin, call = '') {
+  // Snapshot opposing guards the five-stone rule protects this delivery.
+  const totalThrown = state.thrown.ember + state.thrown.glacier;
+  state.preShotGuards = totalThrown < 5
+    ? state.stones.filter((s) => s.team !== team && inFreeGuardZone(s))
+    : [];
+  // Snapshot the whole sheet: if the five-stone rule is broken, every
+  // stone goes back where it sat — including ones only moved by a chain
+  // of collisions, or knocked clean out of play.
+  state.preShotStones = totalThrown < 5
+    ? state.stones.filter((s) => !s.removed)
+      .map((s) => ({ stone: s, x: s.x, y: s.y, angle: s.angle, spin: s.spin }))
+    : [];
+  state.brushTrails = []; // only the latest delivery's brush work stays
   const stone = makeStone(team, SHEET.hackX, 0);
   stone.vx = Math.cos(angle) * speed;
   stone.vy = Math.sin(angle) * speed;
@@ -123,23 +163,44 @@ function deliver(team, angle, speed, spin, call = '') {
   state.slidingStone = stone;
   state.phase = 'sliding';
   state.sweepEffort = 0;
+  sweepWarned = false;
   state.lastThrowCall = call;
   audio.release();
-  hint(team === 'ember'
+  hint(isHuman(team)
     ? 'Sweep! Hold the mouse and scrub to carry it farther and straighter.'
     : 'Glacier stone away…');
   syncHud();
 }
 
 function finishSlide() {
-  const removed = sweepDeadStones(state.stones, state.slidingStone);
+  const deliveredStone = state.slidingStone;
+  const removed = sweepDeadStones(state.stones, deliveredStone);
   for (const s of removed) burst(s.x, s.y, '#bcd9ea', 10);
+  // Five-stone rule: a protected guard knocked out of the free guard zone
+  // is put back where it sat, and the delivered stone is removed.
+  const violated = state.preShotGuards.filter((s) => !inFreeGuardZone(s));
+  if (violated.length && deliveredStone) {
+    for (const snap of state.preShotStones) {
+      snap.stone.removed = false;
+      snap.stone.x = snap.x; snap.stone.y = snap.y;
+      snap.stone.angle = snap.angle; snap.stone.spin = snap.spin;
+      snap.stone.vx = 0; snap.stone.vy = 0;
+    }
+    deliveredStone.removed = true;
+    burst(deliveredStone.x, deliveredStone.y, '#fac72c', 12);
+    banner('Five-stone rule — guard restored',
+      'Early guards cannot be knocked out. The delivered stone is removed.');
+    state.keepBannerOnce = true;
+  }
+  state.preShotGuards = [];
+  state.preShotStones = [];
   state.slidingStone = null;
   state.sweepEffort = 0;
   const live = scoreEnd(state.stones);
-  if (live.team) {
+  if (live.team && !violated.length) {
     banner(`${TEAMS[live.team].name} counting ${live.points}`,
-      live.team === 'ember' ? 'Guard it well.' : 'You need to answer that.');
+      state.mode === 'hotseat' ? 'Guard it well.'
+        : live.team === 'ember' ? 'Guard it well.' : 'You need to answer that.');
   }
   state.turn = other(state.turn);
   // A team that has thrown all its stones sits out; the other finishes.
@@ -168,9 +229,7 @@ function finishEnd() {
     ? `${TEAMS[result.team].name} takes ${result.points}`
     : 'Blank end';
   const text = result.team
-    ? (result.team === 'ember'
-      ? `Your stone sat closest to the button. Hammer passes to Glacier.`
-      : `Glacier's stone sat closest. The hammer comes back to you.`)
+    ? `${TEAMS[result.team].name}'s stone sat closest to the button. Hammer passes to ${TEAMS[other(result.team)].name}.`
     : `Nobody counted. ${TEAMS[state.hammer].name} keeps the hammer.`;
   showSummary(title, `END ${state.end} OF ${state.endsTotal} · EMBER ${state.score.ember} — ${state.score.glacier} GLACIER`,
     text, lastEnd && !tied);
@@ -182,18 +241,44 @@ function nextEnd() {
   if (state.end >= state.endsTotal) return showMatchResult();
   state.end++;
   startEnd();
-  banner(state.end > MATCH.ends ? 'Extra end — winner takes the match'
+  banner(state.end > state.endsChoice ? 'Extra end — winner takes the match'
     : `End ${state.end}`, `${TEAMS[state.hammer].name} holds the hammer.`);
 }
 
 function showMatchResult() {
   state.phase = 'matchSummary';
   const won = state.score.ember > state.score.glacier;
-  showSummary(won ? 'You win the match' : 'Glacier takes the match',
+  const title = state.mode === 'hotseat'
+    ? `${TEAMS[won ? 'ember' : 'glacier'].name} wins the match`
+    : won ? 'You win the match' : 'Glacier takes the match';
+  showSummary(title,
     `FINAL · EMBER ${state.score.ember} — ${state.score.glacier} GLACIER`,
-    won ? 'The buttonlight burns for Ember tonight. The Glacier skip wants a rematch.'
-      : 'A fine match, lost on the last stones. Shake hands and go again.', true);
+    'A fine match. Shake hands and go again — the buttonlight stays on.', true);
   if (won) audio.score(4);
+  recordResult(won);
+}
+
+/** Local win/loss record vs the CPU skip, kept in localStorage only. */
+function loadRecord() {
+  try {
+    return JSON.parse(localStorage.getItem('buttonlight-record'))
+      || { wins: 0, losses: 0 };
+  } catch { return { wins: 0, losses: 0 }; }
+}
+function recordResult(won) {
+  if (state.mode !== 'cpu' || state.recorded) return;
+  state.recorded = true;
+  const rec = loadRecord();
+  if (won) rec.wins++; else rec.losses++;
+  try { localStorage.setItem('buttonlight-record', JSON.stringify(rec)); } catch { /* private mode */ }
+  syncRecordLine();
+}
+function syncRecordLine() {
+  const rec = loadRecord();
+  const el = $('recordLine');
+  if (el) el.textContent = (rec.wins + rec.losses) > 0
+    ? `Your record vs the Glacier skip: ${rec.wins} won · ${rec.losses} lost`
+    : '';
 }
 
 function showSummary(title, tag, text, isFinal) {
@@ -201,19 +286,26 @@ function showSummary(title, tag, text, isFinal) {
   $('summaryTag').textContent = tag;
   $('summaryText').textContent = text;
   const rows = state.endScores.map((s, i) =>
-    `<tr><td>${i + 1}</td><td>${s.ember || '·'}</td><td>${s.glacier || '·'}</td></tr>`).join('');
+    `<tr><td>${i + 1}</td><td>${s.ember}</td><td>${s.glacier}</td></tr>`).join('');
   $('endsTable').innerHTML =
     `<tr><th>END</th><th>EMBER</th><th>GLACIER</th></tr>${rows}
      <tr><td><b>Total</b></td><td><b>${state.score.ember}</b></td><td><b>${state.score.glacier}</b></td></tr>`;
   $('nextBtn').hidden = isFinal;
   $('againBtn').hidden = !isFinal;
   $('summaryOverlay').hidden = false;
+  syncHud();
 }
 
 // ---------- aiming ----------
 
 function updateAimPreview() {
-  const speed = powerToSpeed(Math.max(state.aim.power, 0.42));
+  // While charging, the preview simulates the weight actually in hand, so
+  // the ghost rests where the stone will. Before charging it shows the
+  // called weight (or a draw) as the aiming line.
+  const previewPower = (state.aim.charging || state.aim.power > 0)
+    ? state.aim.power
+    : (state.calledWeight ?? 0.42);
+  const speed = powerToSpeed(previewPower);
   const sim = simulateShot(state.stones, state.turn, state.aim.angle, speed, state.aim.spin, 0);
   state.aim.path = sim.path;
   state.aim.restX = sim.thrown.x;
@@ -223,18 +315,29 @@ function updateAimPreview() {
 }
 
 function weightWord(power) {
+  // Calibrated to where the stone actually stops: guard weight ends at the
+  // front of the house, "to the button" only near the tee.
   const speed = powerToSpeed(power);
   const rest = SHEET.hackX + (speed * speed) / (2 * PHYSICS.friction);
+  if (proAssistOff()) {
+    // Pro reads no landing spot off the bar: just the weight family.
+    if (rest < SHEET.teeX - SHEET.houseR) return 'guard weight';
+    if (rest < SHEET.teeX + SHEET.houseR) return 'draw weight';
+    if (rest < SHEET.backX + 1.2) return 'heavy';
+    return 'takeout weight!';
+  }
   if (rest < SHEET.hogX) return 'too light — short of the hog line';
-  if (rest < SHEET.teeX - SHEET.houseR - 0.6) return 'guard weight';
-  if (rest < SHEET.teeX + 0.7) return 'draw weight — to the button';
-  if (rest < SHEET.backX) return 'heavy — through the house';
+  if (rest < SHEET.teeX - SHEET.houseR) return 'guard weight';
+  if (rest < SHEET.teeX - 0.8) return 'draw weight — front of the house';
+  if (rest <= SHEET.teeX + 0.8) return 'draw weight — to the button';
+  if (rest < SHEET.teeX + SHEET.houseR) return 'heavy draw — back of the house';
+  if (rest < SHEET.backX + 1.2) return 'heavy — through the house';
   return 'takeout weight!';
 }
 
 /** Called-shot buttons: park a gold marker at that weight on the bar. */
 function callShot(kind) {
-  if (state.phase !== 'aiming') return;
+  if (state.phase !== 'aiming' || proAssistOff()) return; // no gold marker vs Pro
   const targetX = { guard: SHEET.teeX - SHEET.houseR - 1.1, draw: SHEET.teeX, takeout: SHEET.teeX + 3.4 }[kind];
   const speed = Math.sqrt(2 * PHYSICS.friction * (targetX - SHEET.hackX));
   state.calledWeight = speedToPower(speed);
@@ -279,18 +382,32 @@ function pips(team) {
 
 function syncHud() {
   $('endVal').textContent = state.phase === 'menu' ? '–' : `${state.end}/${state.endsTotal}`;
-  $('endLab').textContent = state.end > MATCH.ends ? 'EXTRA END' : 'END';
+  $('endLab').textContent = state.end > state.endsChoice ? 'EXTRA END' : 'END';
+  $('labEmber').textContent = state.mode === 'hotseat' ? 'EMBER · P1' : 'EMBER · YOU';
+  $('labGlacier').textContent = state.mode === 'hotseat' ? 'GLACIER · P2' : 'GLACIER · CPU';
   $('scoreEmber').textContent = state.score.ember;
   $('scoreGlacier').textContent = state.score.glacier;
   $('pipsEmber').innerHTML = pips('ember');
   $('pipsGlacier').innerHTML = pips('glacier');
   $('hammerLab').innerHTML = state.phase === 'menu' ? ''
-    : `<span class="hammer">⚒ hammer: ${state.hammer === 'ember' ? 'you' : 'Glacier'}</span>`;
+    : `<span class="hammer">⚒ hammer: ${state.mode === 'hotseat'
+      ? TEAMS[state.hammer].name
+      : state.hammer === 'ember' ? 'you' : 'Glacier'}</span>`;
   $('powerFill').style.width = `${Math.round(state.aim.power * 100)}%`;
   const mark = $('calledMark');
   if (state.calledWeight == null) mark.hidden = true;
   else { mark.hidden = false; mark.style.left = `calc(${state.calledWeight * 100}% - 1px)`; }
   $('curlDot').style.left = `${59 + state.aim.spin * 52}px`;
+  // Footer controls follow the phase: called-shot buttons only while
+  // aiming (and never vs Pro), and the whole footer rests during a
+  // summary so the card's own buttons own the moment.
+  const summary = state.phase === 'endSummary' || state.phase === 'matchSummary';
+  for (const btn of document.querySelectorAll('[data-call]')) {
+    btn.disabled = summary || state.phase !== 'aiming' || proAssistOff();
+    btn.title = proAssistOff() ? 'No called-weight marker against the Pro skip' : '';
+  }
+  $('pauseBtn').disabled = summary || state.phase === 'menu';
+  $('restartBtn').disabled = summary;
 }
 
 // ---------- simulation step ----------
@@ -298,6 +415,7 @@ function syncHud() {
 let sweepHeld = false;
 let scrubEnergy = 0;
 let trailTimer = 0;
+let sweepWarned = false; // over-sweep warning currently on the hint line
 
 function advance(dt) {
   state.time += dt;
@@ -325,20 +443,55 @@ function advance(dt) {
     // Sweeping: the player scrubs; the Glacier brooms work when their
     // stone is dying short of the house.
     let target = 0;
-    if (stone.team === 'ember') {
-      target = sweepHeld ? clamp(0.55 + scrubEnergy, 0, 1) : 0;
+    if (isHuman(stone.team)) {
+      // Holding still is light broom work (0.30); scrubbing hard tops
+      // out at 0.75 — sweeping rescues a short stone, it is not free
+      // weight on every delivery.
+      target = sweepHeld ? clamp(0.30 + scrubEnergy, 0, 0.75) : 0;
     } else if (speedOf(stone) < 2.6 && stone.x < SHEET.teeX - 1) {
       target = 0.75;
     }
     state.sweepEffort += (target - state.sweepEffort) * Math.min(1, dt * 7);
     scrubEnergy = Math.max(0, scrubEnergy - dt * 2.4);
 
-    // Fixed substeps keep collisions honest at takeout weight.
-    const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
+    // Over-sweep warning: while the player works the brooms, project
+    // where the stone stops if this effort keeps up (straight-line
+    // estimate at the current drag; collisions only shorten it). Deep
+    // in the back rings or out the back means the brooms are hurting,
+    // not helping — warn while there is still time to let off.
+    if (!shotMode && isHuman(stone.team)) {
+      const sp = speedOf(stone);
+      let runLong = false;
+      if (sweepHeld && sp > 0.4 && !stone.removed) {
+        const drag = PHYSICS.friction
+          - (PHYSICS.friction - PHYSICS.sweepFriction) * state.sweepEffort;
+        const rest = (sp * sp) / (2 * drag);
+        const px = stone.x + (stone.vx / sp) * rest;
+        const py = stone.y + (stone.vy / sp) * rest;
+        runLong = px > SHEET.teeX + 0.8
+          && Math.hypot(px - SHEET.teeX, py) > 1.6;
+      }
+      if (runLong && !sweepWarned) {
+        sweepWarned = true;
+        hint('Easy — it’ll run long. Let off the brooms.');
+      } else if (!runLong && sweepWarned) {
+        sweepWarned = false;
+        hint('Sweep! Hold the mouse and scrub to carry it farther and straighter.');
+      }
+    }
+
+    // Presentation runs 1.25x: the same physics, integrated over a
+    // slightly longer slice each frame, so resting places do not change —
+    // a draw just takes ~6s to arrive instead of ~7.7s. Fixed substeps
+    // keep collisions honest at takeout weight.
+    const simDt = dt * 1.25;
+    const steps = Math.max(1, Math.ceil(simDt / (1 / 240)));
     let still = true;
     for (let i = 0; i < steps; i++) {
-      still = stepPhysics(state.stones, dt / steps, {
+      still = stepPhysics(state.stones, simDt / steps, {
         sweeping: state.sweepEffort,
+        sweepStone: stone,
+        onRemove: (s) => burst(s.x, s.y, '#bcd9ea', 10),
         onCollide: (a, b, impact) => {
           audio.clack(impact);
           if (impact > 0.7) burst((a.x + b.x) / 2, (a.y + b.y) / 2, '#eaf6fc', Math.min(16, 4 + impact * 4));
@@ -380,16 +533,22 @@ function advance(dt) {
 // ---------- drawing ----------
 
 function draw(now) {
+  const live = scoreEnd(state.stones);
+  state.countingStone = live.counting.length ? live.counting[0].stone : null;
   drawSheet(g, state, now);
   if ((state.phase === 'aiming' || state.phase === 'aiAim') && !state.paused) drawAim(g, state);
   const sorted = [...state.stones].filter((s) => !s.removed)
     .sort((a, b) => a.y - b.y);
   for (const s of sorted) {
-    drawStone(g, s, { highlight: s === state.slidingStone, now });
+    drawStone(g, s, {
+      highlight: s === state.slidingStone,
+      counting: s.scored && state.phase !== 'sliding',
+      now,
+    });
   }
-  if (state.phase === 'aiming') {
+  if (state.phase === 'aiming' || state.phase === 'aiAim') {
     // The stone about to be delivered, waiting at the hack.
-    const preview = makeStone('ember', SHEET.hackX, 0);
+    const preview = makeStone(state.turn, SHEET.hackX, 0);
     preview.angle = state.aim.spin * 0.7;
     drawStone(g, preview, { highlight: true, now });
   }
@@ -422,7 +581,7 @@ function canvasPos(event) {
 canvas.addEventListener('mousemove', (event) => {
   const { px, py } = canvasPos(event);
   if (lastMouse) {
-    scrubEnergy = clamp(scrubEnergy + Math.hypot(px - lastMouse.px, py - lastMouse.py) / 260, 0, 0.6);
+    scrubEnergy = clamp(scrubEnergy + Math.hypot(px - lastMouse.px, py - lastMouse.py) / 260, 0, 0.45);
   }
   lastMouse = { px, py };
   if (state.phase === 'aiming' && !state.aim.charging) {
@@ -432,11 +591,30 @@ canvas.addEventListener('mousemove', (event) => {
   }
 });
 
+function cancelCharge() {
+  if (!state.aim.charging) return;
+  state.aim.charging = false;
+  state.aim.chargeSource = null;
+  state.aim.power = 0;
+  updateAimPreview();
+  syncHud();
+  hint('Charge cancelled. Aim again when ready.');
+}
+
+canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+
 canvas.addEventListener('mousedown', (event) => {
   audio.ensure();
   if (state.paused) return;
-  if (state.phase === 'aiming') {
+  if (event.button === 2) {           // right-click cancels a charge
+    cancelCharge();
+    event.preventDefault();
+    return;
+  }
+  if (event.button !== 0) return;      // only the left button plays
+  if (state.phase === 'aiming' && !state.aim.charging) {
     state.aim.charging = true;
+    state.aim.chargeSource = 'mouse';
     state.aim.power = 0;
   } else if (state.phase === 'sliding') {
     sweepHeld = true;
@@ -444,11 +622,15 @@ canvas.addEventListener('mousedown', (event) => {
   event.preventDefault();
 });
 
-window.addEventListener('mouseup', () => {
-  if (state.phase === 'aiming' && state.aim.charging) {
+window.addEventListener('mouseup', (event) => {
+  if (event.button !== 0) return;      // releasing any other button never throws
+  if (state.paused) { cancelCharge(); sweepHeld = false; return; }
+  if (state.phase === 'aiming' && state.aim.charging
+      && state.aim.chargeSource === 'mouse') {
     state.aim.charging = false;
+    state.aim.chargeSource = null;
     const power = Math.max(state.aim.power, 0.04);
-    deliver('ember', state.aim.angle, powerToSpeed(power), state.aim.spin);
+    deliver(state.turn, state.aim.angle, powerToSpeed(power), state.aim.spin);
   }
   sweepHeld = false;
 });
@@ -462,12 +644,16 @@ canvas.addEventListener('wheel', (event) => {
 
 window.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
+  if (key === 'escape' && state.aim.charging && !state.paused) {
+    cancelCharge();
+    return;
+  }
   if (key === 'p' || key === 'escape') return togglePause();
   if (key === 'm') return toggleMute();
   if (state.paused) return;
   if (key === ' ' && state.phase === 'aiming' && !state.aim.charging) {
     audio.ensure();
-    state.aim.charging = true; state.aim.power = 0;
+    state.aim.charging = true; state.aim.chargeSource = 'space'; state.aim.power = 0;
     event.preventDefault();
   } else if (key === ' ' && state.phase === 'sliding') {
     sweepHeld = true; event.preventDefault();
@@ -488,15 +674,19 @@ window.addEventListener('keydown', (event) => {
 
 window.addEventListener('keyup', (event) => {
   if (event.key !== ' ') return;
-  if (state.phase === 'aiming' && state.aim.charging) {
+  if (state.paused) { cancelCharge(); sweepHeld = false; return; }
+  if (state.phase === 'aiming' && state.aim.charging
+      && state.aim.chargeSource === 'space') {
     state.aim.charging = false;
-    deliver('ember', state.aim.angle, powerToSpeed(Math.max(state.aim.power, 0.04)), state.aim.spin);
+    state.aim.chargeSource = null;
+    deliver(state.turn, state.aim.angle, powerToSpeed(Math.max(state.aim.power, 0.04)), state.aim.spin);
   }
   sweepHeld = false;
 });
 
 function togglePause() {
   if (state.phase === 'menu') return;
+  if (!state.paused) cancelCharge();   // pausing drops any charge in hand
   state.paused = !state.paused;
   $('pauseOverlay').hidden = !state.paused;
   audio.click();
@@ -513,12 +703,37 @@ $('playBtn').addEventListener('click', () => {
   audio.ensure(); audio.click();
   startMatch();
 });
+$('diffRookie').addEventListener('click', () => setDifficulty('rookie'));
 $('diffClub').addEventListener('click', () => setDifficulty('club'));
 $('diffPro').addEventListener('click', () => setDifficulty('pro'));
 function setDifficulty(d) {
   state.difficulty = d;
-  $('diffClub').setAttribute('aria-pressed', String(d === 'club'));
-  $('diffPro').setAttribute('aria-pressed', String(d === 'pro'));
+  if (proAssistOff()) state.calledWeight = null;
+  for (const [id, key] of [['diffRookie', 'rookie'], ['diffClub', 'club'], ['diffPro', 'pro']]) {
+    $(id).setAttribute('aria-pressed', String(d === key));
+  }
+  syncHud();
+  audio.click();
+}
+$('modeCpu').addEventListener('click', () => setMode('cpu'));
+$('modeHotseat').addEventListener('click', () => setMode('hotseat'));
+function setMode(m) {
+  state.mode = m;
+  $('modeCpu').setAttribute('aria-pressed', String(m === 'cpu'));
+  $('modeHotseat').setAttribute('aria-pressed', String(m === 'hotseat'));
+  $('hammerNote').textContent = m === 'hotseat'
+    ? 'Ember (P1) starts with the hammer in end 1.'
+    : 'You start with the hammer in end 1.';
+  if (proAssistOff()) state.calledWeight = null;
+  syncHud();
+  audio.click();
+}
+$('ends4').addEventListener('click', () => setEnds(4));
+$('ends2').addEventListener('click', () => setEnds(2));
+function setEnds(n) {
+  state.endsChoice = n;
+  $('ends4').setAttribute('aria-pressed', String(n === 4));
+  $('ends2').setAttribute('aria-pressed', String(n === 2));
   audio.click();
 }
 $('nextBtn').addEventListener('click', () => { audio.click(); nextEnd(); });
@@ -529,7 +744,21 @@ $('againBtn').addEventListener('click', () => {
 $('resumeBtn').addEventListener('click', togglePause);
 $('pauseBtn').addEventListener('click', togglePause);
 $('muteBtn').addEventListener('click', toggleMute);
+let restartArmedUntil = 0;
 $('restartBtn').addEventListener('click', () => {
+  const now = performance.now();
+  if (now > restartArmedUntil) {
+    // First click only arms it, so a stray click never loses a match.
+    restartArmedUntil = now + 3000;
+    $('restartBtn').textContent = 'Restart? Sure?';
+    setTimeout(() => {
+      if (performance.now() >= restartArmedUntil) $('restartBtn').textContent = 'Restart';
+    }, 3100);
+    audio.click();
+    return;
+  }
+  restartArmedUntil = 0;
+  $('restartBtn').textContent = 'Restart';
   $('summaryOverlay').hidden = true;
   $('menuOverlay').hidden = true;
   state.paused = false; $('pauseOverlay').hidden = true;
@@ -552,50 +781,99 @@ function placeStone(team, x, y, angle = 0.6) {
 
 function stageShot(kind) {
   $('menuOverlay').hidden = true;
-  state.end = 2; state.endsTotal = 4;
-  state.score = { ember: 3, glacier: 2 };
-  state.endScores = [{ ember: 2, glacier: 0 }, { ember: 1, glacier: 2 }];
-  state.hammer = 'ember';
-  state.thrown = { ember: 3, glacier: 3 };
   const now = performance.now();
-  // A lived-in house: guards out front, counters around the button.
-  placeStone('glacier', SHEET.teeX - 3.15, -0.35, 0.4);
-  placeStone('ember', SHEET.teeX - 2.75, 0.95, 2.2);
-  placeStone('glacier', SHEET.teeX - 0.55, -0.75, 1.1);
-  placeStone('ember', SHEET.teeX + 0.25, 0.55, 2.9);
-  placeStone('glacier', SHEET.teeX + 1.15, -1.25, 0.2);
-  placeStone('ember', SHEET.teeX - 1.35, 1.55, 1.8);
-  for (let i = 0; i < 26; i++) {
-    state.brushTrails.push({
-      x: 11.5 + i * 0.32, y: Math.sin(i / 4.2) * 0.55 - 0.2,
-      angle: 0.08, born: now - i * 130,
-    });
-  }
+  const trail = (x0, y0, n, bend = 0.2) => {
+    for (let i = 0; i < n; i++) {
+      state.brushTrails.push({
+        x: x0 + i * 0.30, y: y0 + Math.sin(i / 4.2) * bend,
+        angle: 0.08, born: now - i * 110,
+      });
+    }
+  };
 
-  if (kind === 'aim' || kind === 'house') {
+  if (kind === 'aim') {
+    state.end = 2; state.endsTotal = 4; state.endsChoice = 4;
+    state.score = { ember: 3, glacier: 2 };
+    state.endScores = [{ ember: 2, glacier: 0 }];
+    state.hammer = 'ember';
+    state.thrown = { ember: 3, glacier: 3 };
+    placeStone('glacier', SHEET.teeX - 3.15, -0.35, 0.4);   // guard
+    placeStone('ember', SHEET.teeX - 2.75, 0.95, 2.2);
+    placeStone('glacier', SHEET.teeX - 0.55, -0.75, 1.1);   // counting
+    placeStone('ember', SHEET.teeX + 0.25, 0.55, 2.9);
+    placeStone('glacier', SHEET.teeX + 1.15, -1.25, 0.2);
+    placeStone('ember', SHEET.teeX - 1.35, 1.55, 1.8);
+    trail(11.5, -0.2, 26);
     state.turn = 'ember';
     state.phase = 'aiming';
     state.aim.angle = -0.028;
     state.aim.spin = 0.62;
-    state.aim.power = 0.40;
+    state.aim.power = 0.42;
     state.calledWeight = 0.42;
     updateAimPreview();
-    banner(kind === 'house' ? 'End 2 — Glacier counting 1' : 'Your stone — draw behind the guard',
+    banner('Your stone — draw behind the guard',
       'EMBER 3 — 2 GLACIER · hammer: you');
   } else if (kind === 'slide') {
+    state.end = 3; state.endsTotal = 4; state.endsChoice = 4;
+    state.score = { ember: 3, glacier: 4 };
+    state.endScores = [{ ember: 2, glacier: 0 }, { ember: 1, glacier: 4 }];
+    state.hammer = 'ember';
+    state.thrown = { ember: 4, glacier: 4 };
+    placeStone('glacier', SHEET.teeX - 3.0, 0.55, 0.9);
+    placeStone('ember', SHEET.teeX - 0.35, 0.85, 2.4);
+    placeStone('glacier', SHEET.teeX + 0.45, -0.65, 1.3);
+    placeStone('ember', SHEET.teeX + 1.35, 1.15, 0.1);
+    trail(6.4, -0.95, 16, 0.22);
     state.turn = 'ember';
-    state.thrown.ember = 4;
-    const s = placeStone('ember', 10.2, -0.85, 0.9);
+    const s = placeStone('ember', 10.6, -0.8, 0.9);
     s.vx = 2.9; s.vy = 0.2; s.spin = 0.62; s.delivered = true;
     state.slidingStone = s;
     state.phase = 'sliding';
     state.sweepEffort = 1;
     sweepHeld = true;
     banner('Sweep! Sweep! Sweep!', 'Brooms stretch the slide and hold the line');
+  } else if (kind === 'house') {
+    // Last stones of a crowded end: both colours packed around the button,
+    // Ember counting two, Glacier to throw with the hammer.
+    state.end = 4; state.endsTotal = 4; state.endsChoice = 4;
+    state.score = { ember: 5, glacier: 4 };
+    state.endScores = [{ ember: 2, glacier: 0 }, { ember: 1, glacier: 3 }, { ember: 2, glacier: 1 }];
+    state.hammer = 'glacier';
+    state.thrown = { ember: 6, glacier: 5 };
+    placeStone('ember', SHEET.teeX - 0.18, -0.30, 1.4);     // shot stone
+    placeStone('ember', SHEET.teeX + 0.42, 0.48, 2.8);      // second counter
+    placeStone('glacier', SHEET.teeX - 0.95, 0.72, 0.6);
+    placeStone('glacier', SHEET.teeX + 0.95, -0.85, 1.9);
+    placeStone('ember', SHEET.teeX - 1.55, -1.05, 0.3);
+    placeStone('glacier', SHEET.teeX - 2.9, -0.45, 2.1);    // guard
+    placeStone('ember', SHEET.teeX - 2.45, 1.15, 1.2);
+    placeStone('glacier', SHEET.teeX + 1.65, 0.95, 2.6);
+    placeStone('ember', SHEET.teeX + 0.15, -1.65, 0.8);
+    placeStone('glacier', SHEET.teeX - 1.25, 1.75, 1.6);
+    placeStone('ember', SHEET.teeX + 2.05, -0.25, 2.3);
+    trail(12.2, 0.35, 24, 0.18);
+    state.turn = 'glacier';
+    state.phase = 'aiAim';
+    state.aiTimer = 9999;               // hold the scene for the camera
+    state.aiShot = { angle: -0.01, speed: 5.6, spin: 0.4, call: 'Takeout!' };
+    state.aim.angle = -0.01;
+    state.aim.spin = 0.4;
+    state.aim.power = 0.6;
+    updateAimPreview();
+    banner('Final end — Glacier calls: Takeout!',
+      'EMBER counting 2 · hammer: Glacier');
   } else if (kind === 'score') {
+    state.end = 2; state.endsTotal = 4; state.endsChoice = 4;
     state.thrown = { ember: 6, glacier: 6 };
+    placeStone('glacier', SHEET.teeX - 3.15, -0.35, 0.4);
+    placeStone('ember', SHEET.teeX - 2.75, 0.95, 2.2);
+    placeStone('glacier', SHEET.teeX - 0.55, -0.75, 1.1);
+    placeStone('ember', SHEET.teeX + 0.25, 0.55, 2.9);
+    placeStone('glacier', SHEET.teeX + 1.15, -1.25, 0.2);
+    placeStone('ember', SHEET.teeX - 1.35, 1.55, 1.8);
     placeStone('ember', SHEET.teeX - 0.15, -0.28, 1.4);
     placeStone('glacier', SHEET.teeX + 0.75, 1.15, 0.7);
+    trail(11.5, -0.2, 26);
     const result = scoreEnd(state.stones);
     state.endScores = [{ ember: 2, glacier: 0 }, { ember: result.points, glacier: 0 }];
     state.score = { ember: 2 + result.points, glacier: 2 };
@@ -610,7 +888,7 @@ function stageShot(kind) {
 }
 
 if (shotMode) stageShot(shotMode);
-else syncHud();
+else { syncHud(); syncRecordLine(); }
 requestAnimationFrame(frame);
 
 // Test/debug hook: lets a headless browser play a full match and verify
@@ -620,9 +898,11 @@ window.__buttonlight = {
   startMatch,
   throwPlayer(angle = 0, power = 0.55, spin = 0.5) {
     if (state.phase !== 'aiming') return false;
-    deliver('ember', angle, powerToSpeed(power), spin);
+    deliver(state.turn, angle, powerToSpeed(power), spin);
     return true;
   },
+  placeStone(team, x, y) { return placeStone(team, x, y); },
+  setMode, setEnds, setDifficulty,
   fastForward(seconds) {
     const steps = Math.ceil(seconds * 60);
     for (let i = 0; i < steps; i++) advance(1 / 60);

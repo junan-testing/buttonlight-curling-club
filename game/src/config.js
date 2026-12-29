@@ -41,6 +41,7 @@ export const TEAMS = {
 };
 
 export const DIFFICULTY = {
+  rookie: { label: 'Rookie', aimNoise: 0.020, weightNoise: 0.070, candidates: 16 },
   club: { label: 'Club', aimNoise: 0.010, weightNoise: 0.035, candidates: 26 },
   pro: { label: 'Pro', aimNoise: 0.004, weightNoise: 0.016, candidates: 44 },
 };

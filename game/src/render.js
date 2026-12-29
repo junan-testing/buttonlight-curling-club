@@ -62,6 +62,22 @@ export function drawSheet(g, state, now) {
   g.fillStyle = bg;
   g.fillRect(0, 0, w, h);
 
+  // Crowd silhouettes in the dark stands above and below the sheet.
+  g.save();
+  let crowdSeed = 987654;
+  const crowdRnd = () => (crowdSeed = (crowdSeed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  for (const bandY of [26, h - 30]) {
+    for (let i = 0; i < 150; i++) {
+      const x = crowdRnd() * w;
+      const y = bandY + (crowdRnd() - 0.5) * 30;
+      const r = 5 + crowdRnd() * 5;
+      g.fillStyle = `rgba(${18 + crowdRnd() * 14},${32 + crowdRnd() * 16},${48 + crowdRnd() * 18},.55)`;
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(x, y + r + 5, r * 1.25, r * 0.8, 0, 0, Math.PI * 2); g.fill();
+    }
+  }
+  g.restore();
+
   const top = toPx(0, -SHEET.halfWidth - 0.55);
   const bot = toPx(SHEET.length, SHEET.halfWidth + 0.55);
   const sheetW = bot.px - top.px, sheetH = bot.py - top.py;
@@ -89,15 +105,54 @@ export function drawSheet(g, state, now) {
 
   // Club name ghosted into the ice, the way rinks paint it under the surface.
   g.save();
-  g.translate(toPx(8.4, 0).px, CY);
-  g.font = '700 44px Georgia, "Times New Roman", serif';
+  g.translate(toPx(8.6, -1.62).px, toPx(0, -1.62).py);
+  g.font = '700 34px Georgia, "Times New Roman", serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = 'rgba(38,84,116,.13)';
+  g.fillStyle = 'rgba(38,84,116,.07)';
   g.fillText('B U T T O N L I G H T', 0, -4);
-  g.font = '600 15px Georgia, serif';
-  g.fillStyle = 'rgba(38,84,116,.16)';
-  g.fillText('· C U R L I N G   C L U B ·', 0, 30);
+  g.font = '600 13px Georgia, serif';
+  g.fillStyle = 'rgba(38,84,116,.09)';
+  g.fillText('· C U R L I N G   C L U B ·', 0, 24);
   g.restore();
+
+  // Warm pools of arena light down the sheet, so the long delivery end
+  // reads as a lit club rink rather than empty ice.
+  for (const lx of [5.2, 9.6, 13.8]) {
+    const p = toPx(lx, 0);
+    const pool = g.createRadialGradient(p.px, p.py, 10, p.px, p.py, 190);
+    pool.addColorStop(0, 'rgba(250,199,44,.13)');
+    pool.addColorStop(0.6, 'rgba(250,214,120,.05)');
+    pool.addColorStop(1, 'rgba(250,199,44,0)');
+    g.fillStyle = pool;
+    g.beginPath(); g.ellipse(p.px, p.py, 200, 150, 0, 0, Math.PI * 2); g.fill();
+  }
+  // Club crest painted under the ice near the hack.
+  {
+    const p = toPx(5.2, -2.05);
+    g.save();
+    g.translate(p.px, p.py);
+    g.strokeStyle = 'rgba(38,84,116,.30)'; g.lineWidth = 3;
+    g.beginPath(); g.arc(0, 0, 40, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 1.6;
+    g.beginPath(); g.arc(0, 0, 31, 0, Math.PI * 2); g.stroke();
+    g.font = '700 30px Georgia, serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(38,84,116,.34)';
+    g.fillText('B', 0, 1);
+    g.font = '600 9px Georgia, serif';
+    g.fillText('EST. TONIGHT', 0, 52);
+    g.restore();
+    const q = toPx(5.2, 2.05);
+    g.save();
+    g.translate(q.px, q.py);
+    g.strokeStyle = 'rgba(38,84,116,.22)'; g.lineWidth = 3;
+    g.beginPath(); g.arc(0, 0, 40, 0, Math.PI * 2); g.stroke();
+    g.font = '700 17px Georgia, serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(38,84,116,.26)';
+    g.fillText('⚒', 0, 1);
+    g.restore();
+  }
 
   const line = (x1, y1, x2, y2, style, width = 2) => {
     const a = toPx(x1, y1), b = toPx(x2, y2);
@@ -137,6 +192,15 @@ export function drawSheet(g, state, now) {
   g.beginPath();
   g.arc(tee.px, tee.py, 4, 0, Math.PI * 2);
   g.fillStyle = '#173a52'; g.fill();
+  // The buttonlight itself: a warm halo over the house.
+  const halo = g.createRadialGradient(tee.px, tee.py, 8, tee.px, tee.py, SHEET.houseR * SCALE * 1.45);
+  halo.addColorStop(0, 'rgba(250,199,44,.16)');
+  halo.addColorStop(0.55, 'rgba(250,199,44,.07)');
+  halo.addColorStop(1, 'rgba(250,199,44,0)');
+  g.fillStyle = halo;
+  g.beginPath();
+  g.arc(tee.px, tee.py, SHEET.houseR * SCALE * 1.45, 0, Math.PI * 2);
+  g.fill();
 
   // Hack: the foothold the delivery starts from.
   const hack = toPx(SHEET.hackX, 0);
@@ -145,18 +209,51 @@ export function drawSheet(g, state, now) {
   g.fillStyle = 'rgba(255,255,255,.25)';
   g.fillRect(hack.px - 26, hack.py - 7, 22, 3);
 
-  // Polished brush trails: where brooms worked, the ice shines.
-  for (const t of state.brushTrails) {
-    const age = (now - t.born) / 9000;
-    if (age > 1) continue;
-    const p = toPx(t.x, t.y);
-    const grad = g.createRadialGradient(p.px, p.py, 2, p.px, p.py, 34);
-    grad.addColorStop(0, `rgba(255,255,255,${0.34 * (1 - age)})`);
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grad;
-    g.beginPath();
-    g.ellipse(p.px, p.py, 32, 14, t.angle, 0, Math.PI * 2);
-    g.fill();
+  // Polished brush trail of the latest delivery: one swept band about a
+  // stone-and-a-fifth wide, drawn under the stones. A single translucent
+  // stroke (not stacked stamps) so it reads as polished ice, not scratches.
+  if (state.brushTrails.length > 1) {
+    const pts = state.brushTrails.map((t) => ({ ...toPx(t.x, t.y), angle: t.angle, born: t.born }));
+    const bandW = SHEET.stoneR * 2 * SCALE * 1.2;
+    g.save();
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    // One stroke for the whole band: alpha stays a true 0.22 instead of
+    // stacking up where segments overlap.
+    const newestAge = (now - pts[pts.length - 1].born) / 9000;
+    if (newestAge <= 1) {
+      g.strokeStyle = `rgba(255,255,255,${0.22 * (1 - newestAge * 0.4)})`;
+      g.lineWidth = bandW;
+      g.beginPath();
+      pts.forEach((p, i) => { if (i === 0) g.moveTo(p.px, p.py); else g.lineTo(p.px, p.py); });
+      g.stroke();
+    }
+    // Defined edges so the band is unmistakable even in a still frame.
+    for (const side of [-1, 1]) {
+      g.strokeStyle = 'rgba(255,255,255,.30)';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      pts.forEach((p, i) => {
+        const ex = p.px - Math.sin(p.angle) * side * bandW / 2;
+        const ey = p.py + Math.cos(p.angle) * side * bandW / 2;
+        if (i === 0) g.moveTo(ex, ey); else g.lineTo(ex, ey);
+      });
+      g.stroke();
+    }
+    g.restore();
+  }
+
+  // Dashed sight-line from the button to the stone currently counting.
+  if (state.countingStone && !state.countingStone.removed) {
+    const p = toPx(state.countingStone.x, state.countingStone.y);
+    g.save();
+    g.setLineDash([7, 5]);
+    g.strokeStyle = 'rgba(90,58,0,.85)';
+    g.lineWidth = 4;
+    g.beginPath(); g.moveTo(tee.px, tee.py); g.lineTo(p.px, p.py); g.stroke();
+    g.strokeStyle = 'rgba(250,199,44,.98)';
+    g.lineWidth = 2.4;
+    g.beginPath(); g.moveTo(tee.px, tee.py); g.lineTo(p.px, p.py); g.stroke();
+    g.restore();
   }
   g.restore(); // un-clip ice
 
@@ -173,27 +270,55 @@ export function drawSheet(g, state, now) {
 export function drawAim(g, state) {
   if (!state.aim || !state.aim.path || state.aim.path.length < 2) return;
   const path = state.aim.path;
-  // Predicted slide: dotted line that fades as the stone would slow.
-  for (let i = 1; i < path.length; i++) {
-    const a = toPx(path[i - 1].x, path[i - 1].y);
-    const b = toPx(path[i].x, path[i].y);
-    const t = i / path.length;
-    g.strokeStyle = `rgba(16,74,105,${0.9 - t * 0.35})`;
+  // Pro skip, full assist off: the line is drawn for the first 60% of the
+  // slide distance and fades out, no resting ghost — reading the rest of the
+  // weight is the player's job. Rookie/Club (and hot-seat) keep the full
+  // predicted slide and ghost.
+  const proAssist = state.mode === 'cpu' && state.difficulty === 'pro' && state.phase === 'aiming';
+  // Pro: truncate by arc length, so the line really covers ~60% of the
+  // slide distance (path points bunch up as the stone slows).
+  let shownPath = path;
+  if (proAssist) {
+    const seg = [0];
+    for (let i = 1; i < path.length; i++) {
+      seg.push(seg[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y));
+    }
+    const cut = seg[seg.length - 1] * 0.6;
+    shownPath = [path[0]];
+    for (let i = 1; i < path.length; i++) {
+      if (seg[i] <= cut) { shownPath.push(path[i]); continue; }
+      const f = (cut - seg[i - 1]) / Math.max(1e-9, seg[i] - seg[i - 1]);
+      shownPath.push({
+        x: path[i - 1].x + (path[i].x - path[i - 1].x) * f,
+        y: path[i - 1].y + (path[i].y - path[i - 1].y) * f,
+      });
+      break;
+    }
+    if (shownPath.length < 2) shownPath = path.slice(0, 2);
+  }
+  const shown = shownPath.length;
+  for (let i = 1; i < shown; i++) {
+    const a = toPx(shownPath[i - 1].x, shownPath[i - 1].y);
+    const b = toPx(shownPath[i].x, shownPath[i].y);
+    const t = i / shown;
+    g.strokeStyle = `rgba(16,74,105,${proAssist ? 0.9 - t * 0.75 : 0.9 - t * 0.35})`;
     g.lineWidth = 4.2 - t * 1.6;
     g.setLineDash([1, 11]);
     g.lineCap = 'round';
     g.beginPath(); g.moveTo(a.px, a.py); g.lineTo(b.px, b.py); g.stroke();
   }
   g.setLineDash([]);
-  // Ghost stone where it would come to rest (or first make contact).
-  const end = path[path.length - 1];
-  const p = toPx(end.x, end.y);
-  const r = SHEET.stoneR * SCALE;
-  g.beginPath(); g.arc(p.px, p.py, r, 0, Math.PI * 2);
-  g.strokeStyle = 'rgba(16,74,105,.95)'; g.lineWidth = 3;
-  g.setLineDash([5, 5]); g.stroke(); g.setLineDash([]);
-  g.beginPath(); g.arc(p.px, p.py, 3, 0, Math.PI * 2);
-  g.fillStyle = '#104a69'; g.fill();
+  if (!proAssist) {
+    // Ghost stone where it would come to rest (or first make contact).
+    const end = path[path.length - 1];
+    const p = toPx(end.x, end.y);
+    const r = SHEET.stoneR * SCALE;
+    g.beginPath(); g.arc(p.px, p.py, r, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(16,74,105,.95)'; g.lineWidth = 3;
+    g.setLineDash([5, 5]); g.stroke(); g.setLineDash([]);
+    g.beginPath(); g.arc(p.px, p.py, 3, 0, Math.PI * 2);
+    g.fillStyle = '#104a69'; g.fill();
+  }
   // Curl arrow beside the hack stone: an arc with a head, bending the
   // way the stone will bend.
   const spin = state.aim.spin;
@@ -238,9 +363,11 @@ export function drawStone(g, s, opts = {}) {
     g.beginPath(); g.arc(px, py, r + 7 + Math.sin(opts.now / 240) * 2, 0, Math.PI * 2);
     g.strokeStyle = team.glow; g.lineWidth = 4; g.stroke();
   }
-  if (s.scored) {
+  if (opts.counting) {
+    // Gold pulse on the stones currently counting.
+    const pulse = 0.65 + 0.35 * Math.sin(opts.now / 380);
     g.beginPath(); g.arc(px, py, r + 5, 0, Math.PI * 2);
-    g.strokeStyle = 'rgba(250,199,44,.95)'; g.lineWidth = 3.5; g.stroke();
+    g.strokeStyle = `rgba(250,199,44,${pulse})`; g.lineWidth = 3.5; g.stroke();
   }
 
   // Granite body with a running band and speckles that turn with the stone.
@@ -252,6 +379,9 @@ export function drawStone(g, s, opts = {}) {
   g.beginPath(); g.arc(px, py, r, 0, Math.PI * 2);
   g.fillStyle = body; g.fill();
   g.strokeStyle = 'rgba(40,60,78,.55)'; g.lineWidth = 1.4; g.stroke();
+  // Team colour band around the granite, readable at a glance.
+  g.beginPath(); g.arc(px, py, r - 2.5, 0, Math.PI * 2);
+  g.strokeStyle = team.handle; g.lineWidth = 3.2; g.stroke();
 
   g.save();
   g.beginPath(); g.arc(px, py, r - 1, 0, Math.PI * 2); g.clip();
@@ -302,33 +432,38 @@ export function drawStone(g, s, opts = {}) {
 /** Two brooms working ahead of the sliding stone. */
 export function drawBrooms(g, state, now) {
   const s = state.slidingStone;
-  if (!s || state.sweepEffort <= 0.03) return;
+  if (!s || s.removed || state.sweepEffort <= 0.03) return;
   const speed = speedOf(s);
   if (speed < 0.15) return;
   const ux = s.vx / speed, uy = s.vy / speed;
+  const travel = Math.atan2(uy, ux);
   for (const side of [-1, 1]) {
-    const wobble = Math.sin(now / 55 + side * 2.1) * 0.16;
-    const bx = s.x + ux * 0.85 + -uy * (side * 0.42 + wobble);
-    const by = s.y + uy * 0.85 + ux * (side * 0.42 + wobble);
+    // Two sweepers side by side, heads parallel and clearly separated,
+    // scrubbing in the same rhythm. Local frame: +x is travel, +y lateral.
+    const scrub = Math.sin(now / 55) * 0.10;
+    const bx = s.x + ux * 0.95 + -uy * (side * 0.54 + scrub);
+    const by = s.y + uy * 0.95 + ux * (side * 0.54 + scrub);
     const p = toPx(bx, by);
-    const angle = Math.atan2(uy, ux);
     g.save();
     g.translate(p.px, p.py);
-    g.rotate(angle + Math.PI / 2 + Math.sin(now / 55 + side) * 0.35);
-    // Brush head with bristles, and a handle trailing back.
-    g.fillStyle = 'rgba(20,40,58,.28)';
-    g.beginPath(); g.ellipse(3, 5, 20, 8, 0, 0, Math.PI * 2); g.fill();
-    const head = g.createLinearGradient(-20, 0, 20, 0);
-    head.addColorStop(0, '#c98f3d'); head.addColorStop(0.5, '#e8b45c'); head.addColorStop(1, '#b57e2e');
+    g.rotate(travel + Math.sin(now / 55) * 0.10);
+    // Soft shadow under the head.
+    g.fillStyle = 'rgba(20,40,58,.25)';
+    g.beginPath(); g.ellipse(2, 4, 12, 26, 0, 0, Math.PI * 2); g.fill();
+    // Metal handle angling back and outward from the head.
+    g.lineCap = 'round';
+    g.strokeStyle = '#7e97a8'; g.lineWidth = 6;
+    g.beginPath(); g.moveTo(-2, side * 4); g.lineTo(-54, side * 36); g.stroke();
+    g.strokeStyle = '#c7d8e2'; g.lineWidth = 2.2;
+    g.beginPath(); g.moveTo(-2, side * 4); g.lineTo(-54, side * 36); g.stroke();
+    // Brush head across the line of travel, pale pad on its leading edge.
+    const head = g.createLinearGradient(0, -24, 0, 24);
+    head.addColorStop(0, '#31495e'); head.addColorStop(0.5, '#1e3245'); head.addColorStop(1, '#31495e');
     g.fillStyle = head;
-    roundRect(g, -27, -8, 54, 16, 6); g.fill();
-    g.strokeStyle = 'rgba(90,55,15,.9)'; g.lineWidth = 2; g.stroke();
-    g.strokeStyle = 'rgba(120,80,30,.8)'; g.lineWidth = 1.6;
-    for (let i = -24; i <= 24; i += 5) {
-      g.beginPath(); g.moveTo(i, 7); g.lineTo(i + 2, 15); g.stroke();
-    }
-    g.strokeStyle = '#7a5a34'; g.lineWidth = 5; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(0, -4); g.lineTo(-side * 16, -52); g.stroke();
+    roundRect(g, -8, -24, 16, 48, 6); g.fill();
+    g.strokeStyle = 'rgba(170,205,230,.9)'; g.lineWidth = 1.8; g.stroke();
+    g.fillStyle = 'rgba(244,250,253,.96)';
+    roundRect(g, 3, -21, 5, 42, 2.5); g.fill();
     g.restore();
   }
 }

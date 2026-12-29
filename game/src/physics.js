@@ -27,15 +27,17 @@ export function anyMoving(stones) {
 
 /**
  * Advance every stone by dt seconds.
- * opts.sweeping: 0..1 broom effort on the delivered stone (less drag, less curl).
+ * opts.sweeping: 0..1 broom effort (less drag, less curl). Sweeping only
+ * ever works on opts.sweepStone — the delivered stone. Every other stone
+ * on the sheet slides on honest ice, even one just knocked moving.
  * opts.onCollide(a, b, impact): called for stone-on-stone hits.
  * Returns true while anything is still sliding.
  */
 export function stepPhysics(stones, dt, opts = {}) {
-  const sweeping = opts.sweeping ?? 0;
   const live = stones.filter((s) => !s.removed);
 
   for (const s of live) {
+    const sweeping = s === opts.sweepStone ? (opts.sweeping ?? 0) : 0;
     const speed = speedOf(s);
     if (speed <= 0) continue;
     const ux = s.vx / speed, uy = s.vy / speed;
@@ -61,12 +63,23 @@ export function stepPhysics(stones, dt, opts = {}) {
     s.y += s.vy * dt;
     s.angle += s.spin * dt * 1.6;
     s.moving = speedOf(s) > PHYSICS.stopSpeed;
+    // Out of play the moment it happens: a stone whose edge touches a
+    // side line, or that slides fully past the back line, is removed at
+    // once and takes no further part in collisions. The same stepper
+    // drives preview and AI, so all three agree on the outcome.
+    if (Math.abs(s.y) + SHEET.stoneR > SHEET.halfWidth
+        || s.x - SHEET.stoneR > SHEET.backX) {
+      s.removed = true;
+      s.vx = 0; s.vy = 0; s.moving = false;
+      if (opts.onRemove) opts.onRemove(s);
+    }
   }
 
   // Collisions: equal-mass discs, impulse along the line of centres.
   for (let i = 0; i < live.length; i++) {
     for (let j = i + 1; j < live.length; j++) {
       const a = live[i], b = live[j];
+      if (a.removed || b.removed) continue;
       const dx = b.x - a.x, dy = b.y - a.y;
       const dist = Math.hypot(dx, dy);
       const min = SHEET.stoneR * 2;
@@ -97,7 +110,7 @@ export function sweepDeadStones(stones, deliveredStone) {
   const removed = [];
   for (const s of stones) {
     if (s.removed || speedOf(s) > PHYSICS.stopSpeed) continue;
-    const outSide = Math.abs(s.y) > SHEET.halfWidth + SHEET.stoneR * 0.4;
+    const outSide = Math.abs(s.y) + SHEET.stoneR > SHEET.halfWidth;
     const outBack = s.x - SHEET.stoneR > SHEET.backX;
     const shortOfHog = s === deliveredStone && s.x + SHEET.stoneR < SHEET.hogX
       && !stones.some((o) => o !== s && !o.removed
@@ -141,7 +154,7 @@ export function scoreEnd(stones) {
  * Simulate a delivery on a clone of the sheet.
  * Returns the resting stones plus the path of the thrown stone (for previews).
  */
-export function simulateShot(stones, team, angle, speed, spin, sweepPlan = 0) {
+export function simulateShot(stones, team, angle, speed, spin, sweepPlan = 0, recordPath = true) {
   const sim = cloneStones(stones.filter((s) => !s.removed));
   const thrown = makeStone(team, SHEET.hackX, 0);
   thrown.vx = Math.cos(angle) * speed;
@@ -152,15 +165,25 @@ export function simulateShot(stones, team, angle, speed, spin, sweepPlan = 0) {
   const path = [{ x: thrown.x, y: thrown.y }];
   let t = 0;
   while (t < 30) {
-    const still = stepPhysics(sim, 1 / 120, { sweeping: sweepPlan });
+    const still = stepPhysics(sim, 1 / 120, { sweeping: sweepPlan, sweepStone: thrown });
     t += 1 / 120;
-    if (path.length === 0 || Math.hypot(thrown.x - path[path.length - 1].x, thrown.y - path[path.length - 1].y) > 0.35) {
+    if (recordPath && (path.length === 0 || Math.hypot(thrown.x - path[path.length - 1].x, thrown.y - path[path.length - 1].y) > 0.35)) {
       path.push({ x: thrown.x, y: thrown.y });
     }
     if (!still) break;
   }
   sweepDeadStones(sim, thrown);
   return { stones: sim, thrown, path };
+}
+
+/**
+ * Free guard zone: between the hog line and the house, outside the rings.
+ * For the first five stones of an end, an opposing stone resting here may
+ * not be removed from the zone (the five-stone rule).
+ */
+export function inFreeGuardZone(s) {
+  return !s.removed && s.x > SHEET.hogX && s.x <= SHEET.teeX && !inHouse(s)
+    && Math.abs(s.y) <= SHEET.halfWidth;
 }
 
 export function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
