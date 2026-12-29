@@ -22,16 +22,16 @@
   .brand h1{font-family:Georgia,"Times New Roman",serif;font-size:27px;margin:0;
     letter-spacing:.14em;font-weight:700}
   .brand h1 .light{color:var(--gold);font-size:inherit;letter-spacing:inherit}
-  .brand span{color:var(--dim);font-size:12px;letter-spacing:.28em}
+  .brand span{color:var(--dim);font-size:12.5px;letter-spacing:.28em}
   .scoreboard{display:flex;align-items:stretch;gap:0;background:var(--panel);
     border:1px solid var(--line);border-radius:14px;overflow:hidden;
     box-shadow:0 10px 30px rgba(0,0,0,.45)}
   .cell{padding:7px 16px;text-align:center;min-width:92px}
   .cell + .cell{border-left:1px solid var(--line)}
-  .cell .lab{font-size:10px;letter-spacing:.24em;color:var(--dim)}
+  .cell .lab{font-size:12.5px;letter-spacing:.24em;color:var(--dim)}
   .cell .val{font-size:24px;font-weight:800;line-height:1.12;font-variant-numeric:tabular-nums}
   .cell.ember .val{color:#ff8a5c}.cell.glacier .val{color:#6fc6e8}
-  .cell .sub{font-size:11px;color:var(--dim);min-height:14px}
+  .cell .sub{font-size:12.5px;font-weight:700;color:var(--dim);min-height:14px}
   .hammer{color:var(--gold);font-weight:700}
   main{width:min(1280px,98vw);position:relative}
   canvas{width:100%;height:auto;display:block;border-radius:18px;
@@ -40,20 +40,29 @@
     background:rgba(6,16,27,.78);border:1px solid var(--line);border-radius:999px;
     padding:8px 22px;font-size:17px;font-weight:700;letter-spacing:.04em;
     pointer-events:none;white-space:nowrap;transition:opacity .25s}
-  #banner small{display:block;text-align:center;font-size:12px;color:var(--dim);font-weight:500}
+  #banner small{display:block;text-align:center;font-size:12.5px;color:var(--dim);font-weight:500}
   .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
     background:rgba(4,11,19,.55);border-radius:18px;backdrop-filter:blur(2px)}
   .card{background:linear-gradient(165deg,rgba(18,40,60,.96),rgba(8,20,33,.96));
-    border:1px solid var(--line);border-radius:20px;padding:30px 40px;text-align:center;
-    max-width:640px;box-shadow:0 30px 70px rgba(0,0,0,.6)}
-  .card h2{font-family:Georgia,serif;font-size:40px;margin:0 0 4px;letter-spacing:.1em}
+    border:1px solid var(--line);border-radius:20px;padding:24px 34px;text-align:center;
+    max-width:680px;max-height:98%;overflow-y:auto;padding-top:14px;padding-bottom:14px;box-shadow:0 30px 70px rgba(0,0,0,.6)}
+  #summaryOverlay{justify-content:flex-start;padding-left:26px;background:rgba(4,11,19,.18);backdrop-filter:none}
+  #summaryOverlay .card{max-width:440px;padding:22px 28px;background:linear-gradient(165deg,rgba(18,40,60,.93),rgba(8,20,33,.93))}
+  .card .rules{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;text-align:left;
+    font-size:13px;line-height:1.45;color:#cfe2ee;margin-top:9px}
+  .card .rules b{color:var(--gold)}
+  .optrow{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:8px;flex-wrap:wrap}
+  .optrow .optlab{font-size:12.5px;letter-spacing:.2em;color:var(--dim);width:86px;text-align:right}
+  .optrow button{padding:6px 15px;font-size:13.5px}
+  #recordLine{color:var(--dim);font-size:13.5px;margin-top:9px}
+  .card h2{font-family:Georgia,serif;font-size:31px;margin:0 0 2px;letter-spacing:.1em}
   .card h2 .light{color:var(--gold)}
-  .card .tag{color:var(--dim);letter-spacing:.3em;font-size:12px;margin-bottom:16px}
-  .card p{color:#cfe2ee;line-height:1.55;margin:10px 0;font-size:15.5px}
+  .card .tag{color:var(--dim);letter-spacing:.3em;font-size:12.5px;margin-bottom:8px}
+  .card p{color:#cfe2ee;line-height:1.4;margin:5px 0;font-size:14.5px}
   .card .how{background:rgba(255,255,255,.05);border:1px solid var(--line);
-    border-radius:12px;padding:12px 16px;text-align:left;font-size:14.5px;line-height:1.7}
+    border-radius:12px;padding:8px 14px;text-align:left;font-size:13.5px;line-height:1.5}
   .card .how b{color:var(--gold)}
-  .btnrow{display:flex;gap:10px;justify-content:center;margin-top:20px;flex-wrap:wrap}
+  .btnrow{display:flex;gap:10px;justify-content:center;margin-top:12px;flex-wrap:wrap}
   button{font:inherit;font-weight:700;border-radius:999px;border:1px solid var(--line);
     background:rgba(255,255,255,.07);color:var(--ink);padding:10px 22px;cursor:pointer;
     transition:transform .08s,background .15s}
@@ -62,13 +71,23 @@
   button.primary{background:linear-gradient(180deg,#f06a3a,#d94a1e);border-color:#ff9a6a;color:#fff;
     box-shadow:0 8px 24px rgba(228,87,46,.4)}
   button[aria-pressed="true"]{background:rgba(250,199,44,.2);border-color:var(--gold);color:var(--gold)}
+  button:disabled{opacity:.38;cursor:not-allowed;box-shadow:none}
+  button:disabled:hover{background:rgba(255,255,255,.07)}
+  .optgroup{background:rgba(255,255,255,.04);border:1px solid var(--line);
+    border-radius:14px;padding:4px 14px 10px;margin-top:10px}
+  details.rulesbox{margin-top:9px;text-align:left}
+  details.rulesbox summary{cursor:pointer;color:var(--gold);font-size:13.5px;
+    font-weight:700;letter-spacing:.06em;text-align:center;list-style:none}
+  details.rulesbox summary::-webkit-details-marker{display:none}
+  details.rulesbox summary::after{content:" ▾"}
+  details.rulesbox[open] summary::after{content:" ▴"}
   .ends-table{margin:14px auto 4px;border-collapse:collapse;font-variant-numeric:tabular-nums}
   .ends-table th,.ends-table td{padding:5px 13px;border-bottom:1px solid var(--line);font-size:15px}
-  .ends-table th{color:var(--dim);font-size:11px;letter-spacing:.18em}
+  .ends-table th{color:var(--dim);font-size:12.5px;letter-spacing:.18em}
   footer{width:min(1280px,98vw);display:flex;gap:16px;align-items:center;
     padding:12px 6px 20px;flex-wrap:wrap}
   .meter{flex:1 1 340px}
-  .meter .lab{display:flex;justify-content:space-between;font-size:11px;
+  .meter .lab{display:flex;justify-content:space-between;font-size:12.5px;
     letter-spacing:.2em;color:var(--dim);margin-bottom:5px}
   .bar{position:relative;height:16px;border-radius:999px;background:rgba(255,255,255,.08);
     border:1px solid var(--line);overflow:visible}
@@ -76,16 +95,16 @@
     background:linear-gradient(90deg,#35a3cc,#7fd08a 45%,#fac72c 72%,#e4572e)}
   #calledMark{position:absolute;top:-5px;width:3px;height:24px;background:var(--gold);
     border-radius:2px;box-shadow:0 0 8px rgba(250,199,44,.8)}
-  .curlbox{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);
+  .curlbox{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--dim);
     letter-spacing:.14em}
   #curlTrack{position:relative;width:130px;height:16px;border-radius:999px;
     background:rgba(255,255,255,.08);border:1px solid var(--line)}
   #curlDot{position:absolute;top:2px;width:12px;height:12px;border-radius:50%;
     background:var(--gold);left:59px;box-shadow:0 0 8px rgba(250,199,44,.7)}
-  .hint{flex:1 1 100%;color:var(--dim);font-size:13.5px;text-align:center}
+  .hint{flex:1 1 100%;color:var(--dim);font-size:14px;text-align:center}
   .hint b{color:var(--ink)}
   .stones{display:flex;gap:4px;justify-content:center;margin-top:3px}
-  .pip{width:11px;height:11px;border-radius:50%;border:2px solid rgba(255,255,255,.35)}
+  .pip{width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.35)}
   .pip.left-ember{background:var(--ember);border-color:#ffb08c}
   .pip.left-glacier{background:var(--glacier);border-color:#a5dcf2}
   .pip.used{opacity:.22}
@@ -101,9 +120,9 @@
   <div class="scoreboard" aria-label="Scoreboard">
     <div class="cell"><div class="lab" id="endLab">END</div><div class="val" id="endVal">–</div>
       <div class="sub" id="hammerLab"></div></div>
-    <div class="cell ember"><div class="lab">EMBER · YOU</div><div class="val" id="scoreEmber">0</div>
+    <div class="cell ember"><div class="lab" id="labEmber">EMBER · YOU</div><div class="val" id="scoreEmber">0</div>
       <div class="stones" id="pipsEmber"></div></div>
-    <div class="cell glacier"><div class="lab">GLACIER · CPU</div><div class="val" id="scoreGlacier">0</div>
+    <div class="cell glacier"><div class="lab" id="labGlacier">GLACIER · CPU</div><div class="val" id="scoreGlacier">0</div>
       <div class="stones" id="pipsGlacier"></div></div>
   </div>
 </header>
@@ -116,18 +135,42 @@
     <div class="card">
       <h2>BUTTON<span class="light">LIGHT</span></h2>
       <div class="tag">CURLING CLUB · EST. TONIGHT</div>
-      <p>Four ends against the Glacier skip. Six stones a side, last stone
-         — the <b>hammer</b> — changes hands with every score.</p>
+      <p>Six stones a side, last stone — the <b>hammer</b> — changes hands
+         with every score. <span id="hammerNote">You start with the hammer in end 1.</span></p>
       <div class="how">
-        <b>Aim</b> with the mouse · <b>hold &amp; release</b> to throw with weight<br>
+        <b>Aim</b> with the mouse · <b>hold &amp; release</b> to throw with weight ·
+        <b>Esc / right-click</b> cancels a charge<br>
         <b>A / D</b> or mouse-wheel sets the curl · arrow keys fine-tune the line<br>
         While your stone slides, <b>hold the mouse (or Space) and scrub</b> to sweep it farther &amp; straighter
       </div>
+      <details class="rulesbox">
+        <summary>House rules — hammer, blank, steal, five-stone</summary>
+        <div class="rules">
+          <span><b>Hammer</b> — last stone of the end; scoring hands it over</span>
+          <span><b>Blank end</b> — nobody counts, hammer stays put</span>
+          <span><b>Steal</b> — scoring without the hammer</span>
+          <span><b>Five-stone rule</b> — early guards can't be knocked out</span>
+        </div>
+      </details>
+      <div class="optgroup">
+      <div class="optrow"><span class="optlab">OPPONENT</span>
+        <button id="modeCpu" aria-pressed="true">Glacier skip (CPU)</button>
+        <button id="modeHotseat" aria-pressed="false">2 players, same screen</button>
+      </div>
+      <div class="optrow"><span class="optlab">MATCH</span>
+        <button id="ends4" aria-pressed="true">4 ends</button>
+        <button id="ends2" aria-pressed="false">Quick · 2 ends</button>
+      </div>
+      <div class="optrow"><span class="optlab">SKIP</span>
+        <button id="diffRookie" aria-pressed="false">Rookie</button>
+        <button id="diffClub" aria-pressed="true">Club</button>
+        <button id="diffPro" aria-pressed="false">Pro · less aim help</button>
+      </div>
+      </div>
       <div class="btnrow">
-        <button id="diffClub" aria-pressed="true">Club skip</button>
-        <button id="diffPro" aria-pressed="false">Pro skip</button>
         <button class="primary" id="playBtn">Step on the ice</button>
       </div>
+      <div id="recordLine"></div>
     </div>
   </div>
 
