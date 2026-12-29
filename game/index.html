@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buttonlight Curling Club</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%232e6da4'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23f4f8fa'/%3E%3Ccircle cx='16' cy='16' r='4.5' fill='%23c53031'/%3E%3C/svg%3E">
+<meta name="description" content="A complete top-down curling game: draw, guard, take out, sweep hard, and steal the hammer.">
+<style>
+  :root{
+    --ink:#eaf4fa; --dim:#9db8c9; --panel:rgba(10,24,38,.82);
+    --ember:#e4572e; --glacier:#35a3cc; --gold:#fac72c; --line:rgba(150,195,225,.22);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:#060d16;color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;}
+  body{min-height:100vh;display:flex;flex-direction:column;align-items:center;
+    background:radial-gradient(1100px 620px at 50% -8%,#1a344c 0%,#0a1725 55%,#060d16 100%);}
+  header{width:min(1280px,98vw);display:flex;align-items:center;gap:14px;
+    padding:12px 6px 8px;flex-wrap:wrap}
+  .brand{display:flex;align-items:baseline;gap:10px;margin-right:auto}
+  .brand h1{font-family:Georgia,"Times New Roman",serif;font-size:27px;margin:0;
+    letter-spacing:.14em;font-weight:700}
+  .brand h1 .light{color:var(--gold);font-size:inherit;letter-spacing:inherit}
+  .brand span{color:var(--dim);font-size:12px;letter-spacing:.28em}
+  .scoreboard{display:flex;align-items:stretch;gap:0;background:var(--panel);
+    border:1px solid var(--line);border-radius:14px;overflow:hidden;
+    box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  .cell{padding:7px 16px;text-align:center;min-width:92px}
+  .cell + .cell{border-left:1px solid var(--line)}
+  .cell .lab{font-size:10px;letter-spacing:.24em;color:var(--dim)}
+  .cell .val{font-size:24px;font-weight:800;line-height:1.12;font-variant-numeric:tabular-nums}
+  .cell.ember .val{color:#ff8a5c}.cell.glacier .val{color:#6fc6e8}
+  .cell .sub{font-size:11px;color:var(--dim);min-height:14px}
+  .hammer{color:var(--gold);font-weight:700}
+  main{width:min(1280px,98vw);position:relative}
+  canvas{width:100%;height:auto;display:block;border-radius:18px;
+    box-shadow:0 24px 60px rgba(0,0,0,.55);cursor:crosshair;touch-action:none}
+  #banner{position:absolute;left:50%;top:18px;transform:translateX(-50%);
+    background:rgba(6,16,27,.78);border:1px solid var(--line);border-radius:999px;
+    padding:8px 22px;font-size:17px;font-weight:700;letter-spacing:.04em;
+    pointer-events:none;white-space:nowrap;transition:opacity .25s}
+  #banner small{display:block;text-align:center;font-size:12px;color:var(--dim);font-weight:500}
+  .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    background:rgba(4,11,19,.55);border-radius:18px;backdrop-filter:blur(2px)}
+  .card{background:linear-gradient(165deg,rgba(18,40,60,.96),rgba(8,20,33,.96));
+    border:1px solid var(--line);border-radius:20px;padding:30px 40px;text-align:center;
+    max-width:640px;box-shadow:0 30px 70px rgba(0,0,0,.6)}
+  .card h2{font-family:Georgia,serif;font-size:40px;margin:0 0 4px;letter-spacing:.1em}
+  .card h2 .light{color:var(--gold)}
+  .card .tag{color:var(--dim);letter-spacing:.3em;font-size:12px;margin-bottom:16px}
+  .card p{color:#cfe2ee;line-height:1.55;margin:10px 0;font-size:15.5px}
+  .card .how{background:rgba(255,255,255,.05);border:1px solid var(--line);
+    border-radius:12px;padding:12px 16px;text-align:left;font-size:14.5px;line-height:1.7}
+  .card .how b{color:var(--gold)}
+  .btnrow{display:flex;gap:10px;justify-content:center;margin-top:20px;flex-wrap:wrap}
+  button{font:inherit;font-weight:700;border-radius:999px;border:1px solid var(--line);
+    background:rgba(255,255,255,.07);color:var(--ink);padding:10px 22px;cursor:pointer;
+    transition:transform .08s,background .15s}
+  button:hover{background:rgba(255,255,255,.14)}
+  button:active{transform:scale(.97)}
+  button.primary{background:linear-gradient(180deg,#f06a3a,#d94a1e);border-color:#ff9a6a;color:#fff;
+    box-shadow:0 8px 24px rgba(228,87,46,.4)}
+  button[aria-pressed="true"]{background:rgba(250,199,44,.2);border-color:var(--gold);color:var(--gold)}
+  .ends-table{margin:14px auto 4px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  .ends-table th,.ends-table td{padding:5px 13px;border-bottom:1px solid var(--line);font-size:15px}
+  .ends-table th{color:var(--dim);font-size:11px;letter-spacing:.18em}
+  footer{width:min(1280px,98vw);display:flex;gap:16px;align-items:center;
+    padding:12px 6px 20px;flex-wrap:wrap}
+  .meter{flex:1 1 340px}
+  .meter .lab{display:flex;justify-content:space-between;font-size:11px;
+    letter-spacing:.2em;color:var(--dim);margin-bottom:5px}
+  .bar{position:relative;height:16px;border-radius:999px;background:rgba(255,255,255,.08);
+    border:1px solid var(--line);overflow:visible}
+  #powerFill{height:100%;width:0%;border-radius:999px;
+    background:linear-gradient(90deg,#35a3cc,#7fd08a 45%,#fac72c 72%,#e4572e)}
+  #calledMark{position:absolute;top:-5px;width:3px;height:24px;background:var(--gold);
+    border-radius:2px;box-shadow:0 0 8px rgba(250,199,44,.8)}
+  .curlbox{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);
+    letter-spacing:.14em}
+  #curlTrack{position:relative;width:130px;height:16px;border-radius:999px;
+    background:rgba(255,255,255,.08);border:1px solid var(--line)}
+  #curlDot{position:absolute;top:2px;width:12px;height:12px;border-radius:50%;
+    background:var(--gold);left:59px;box-shadow:0 0 8px rgba(250,199,44,.7)}
+  .hint{flex:1 1 100%;color:var(--dim);font-size:13.5px;text-align:center}
+  .hint b{color:var(--ink)}
+  .stones{display:flex;gap:4px;justify-content:center;margin-top:3px}
+  .pip{width:11px;height:11px;border-radius:50%;border:2px solid rgba(255,255,255,.35)}
+  .pip.left-ember{background:var(--ember);border-color:#ffb08c}
+  .pip.left-glacier{background:var(--glacier);border-color:#a5dcf2}
+  .pip.used{opacity:.22}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>BUTTON<span class="light">LIGHT</span></h1>
+    <span>CURLING CLUB</span>
+  </div>
+  <div class="scoreboard" aria-label="Scoreboard">
+    <div class="cell"><div class="lab" id="endLab">END</div><div class="val" id="endVal">–</div>
+      <div class="sub" id="hammerLab"></div></div>
+    <div class="cell ember"><div class="lab">EMBER · YOU</div><div class="val" id="scoreEmber">0</div>
+      <div class="stones" id="pipsEmber"></div></div>
+    <div class="cell glacier"><div class="lab">GLACIER · CPU</div><div class="val" id="scoreGlacier">0</div>
+      <div class="stones" id="pipsGlacier"></div></div>
+  </div>
+</header>
+
+<main>
+  <canvas id="sheet" width="1280" height="600"></canvas>
+  <div id="banner" hidden></div>
+
+  <div class="overlay" id="menuOverlay">
+    <div class="card">
+      <h2>BUTTON<span class="light">LIGHT</span></h2>
+      <div class="tag">CURLING CLUB · EST. TONIGHT</div>
+      <p>Four ends against the Glacier skip. Six stones a side, last stone
+         — the <b>hammer</b> — changes hands with every score.</p>
+      <div class="how">
+        <b>Aim</b> with the mouse · <b>hold &amp; release</b> to throw with weight<br>
+        <b>A / D</b> or mouse-wheel sets the curl · arrow keys fine-tune the line<br>
+        While your stone slides, <b>hold the mouse (or Space) and scrub</b> to sweep it farther &amp; straighter
+      </div>
+      <div class="btnrow">
+        <button id="diffClub" aria-pressed="true">Club skip</button>
+        <button id="diffPro" aria-pressed="false">Pro skip</button>
+        <button class="primary" id="playBtn">Step on the ice</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="summaryOverlay" hidden>
+    <div class="card">
+      <h2 id="summaryTitle">End 1</h2>
+      <div class="tag" id="summaryTag"></div>
+      <p id="summaryText"></p>
+      <table class="ends-table" id="endsTable"></table>
+      <div class="btnrow">
+        <button class="primary" id="nextBtn">Next end</button>
+        <button id="againBtn" hidden>Play again</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="pauseOverlay" hidden>
+    <div class="card">
+      <h2>Paused</h2>
+      <p>The ice will keep. Take a breath, skip.</p>
+      <div class="btnrow"><button class="primary" id="resumeBtn">Back to the sheet</button></div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="meter">
+    <div class="lab"><span>WEIGHT</span><span id="weightWord">hold mouse to charge</span></div>
+    <div class="bar"><div id="powerFill"></div><div id="calledMark" hidden></div></div>
+  </div>
+  <div class="curlbox"><span>CURL ◀</span>
+    <div id="curlTrack"><div id="curlDot"></div></div><span>▶</span></div>
+  <div class="btnrow" style="margin:0">
+    <button data-call="guard">Guard</button>
+    <button data-call="draw">Draw</button>
+    <button data-call="takeout">Takeout</button>
+    <button id="muteBtn" aria-pressed="false">Sound on</button>
+    <button id="pauseBtn">Pause</button>
+    <button id="restartBtn">Restart</button>
+  </div>
+  <div class="hint" id="hint"><b>Mouse</b> aims · <b>hold &amp; release</b> throws ·
+    <b>A/D</b> curl · <b>←→↑↓</b> fine aim · while sliding <b>hold + scrub</b> to sweep ·
+    <b>P</b> pause · <b>M</b> mute</div>
+</footer>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
