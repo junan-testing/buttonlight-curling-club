@@ -4,15 +4,34 @@
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/junan-testing/buttonlight-curling-club/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 [![reward](https://make.fun/badge/best-curling-game-20261228-2125/junan-testing/buttonlight-curling-club/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 
-A complete top-down curling game for the desktop browser. Four ends against
-the Glacier skip (or a quick two, or a friend on the same screen), six
-stones a side, and the hammer — last stone — changes hands with every
-score. Draw behind a guard, freeze on a counter, or throw takeout weight
-and clear the house; then sweep your stone home.
+A complete top-down curling match for the desktop browser — not a
+one-shot demo. Ember vs Glacier over **four ends** (or a quick two, or
+two players hot-seat on the same screen), six stones a side, with the
+full end-to-end structure of the real game:
 
-Everything is original: the club, the teams (Ember vs Glacier), the art and
-the synthesised sound. No libraries, no assets, no network requests — plain
-static files and canvas.
+- **Real match rules** — the hammer (last stone) changes hands with
+  every score, a blank end keeps it, tied matches go to an extra end,
+  and the **five-stone rule** protects early guards: knock one out of
+  the free guard zone and every stone is restored, yours removed.
+- **A CPU skip that proves its shots** — the Glacier skip simulates
+  candidate draws, guards, freezes and takeouts on a cloned sheet with
+  the *same physics* the live game uses, then calls the best one.
+  Three difficulties (**Rookie / Club / Pro**) differ in execution
+  noise and search breadth: 16 / 26 / 44 candidate shots proven.
+- **Aim help that layers by difficulty** — full predicted slide with
+  curl and a rest-position ghost while you charge; against Pro the
+  line fades at 60% of the slide, no ghost, no called-weight marker,
+  so reading weight stays a skill.
+- **Sweeping with consequences** — hold and scrub to stretch the slide
+  and straighten the curl, brush trail polished into the ice; sweep a
+  stone that already has the weight and the hint warns it will run long.
+- **Modes and memory** — 4-end match, quick 2-end match, 2-player
+  hot-seat, and a local win/loss record against the CPU.
+
+Draw behind a guard, freeze on a counter, or throw takeout weight and
+clear the house; then sweep your stone home. Everything is original:
+the club, the teams, the art and the synthesised sound. No libraries,
+no assets, no network requests — plain static files and canvas.
 
 ## Play
 
