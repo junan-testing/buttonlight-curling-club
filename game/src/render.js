@@ -117,11 +117,11 @@ export function drawSheet(g, state, now) {
 
   // Warm pools of arena light down the sheet, so the long delivery end
   // reads as a lit club rink rather than empty ice.
-  for (const lx of [5.2, 9.6, 13.8]) {
+  for (const lx of [3.4, 6.8, 10.4, 13.8]) {
     const p = toPx(lx, 0);
     const pool = g.createRadialGradient(p.px, p.py, 10, p.px, p.py, 190);
-    pool.addColorStop(0, 'rgba(250,199,44,.13)');
-    pool.addColorStop(0.6, 'rgba(250,214,120,.05)');
+    pool.addColorStop(0, 'rgba(250,199,44,.18)');
+    pool.addColorStop(0.6, 'rgba(250,214,120,.08)');
     pool.addColorStop(1, 'rgba(250,199,44,0)');
     g.fillStyle = pool;
     g.beginPath(); g.ellipse(p.px, p.py, 200, 150, 0, 0, Math.PI * 2); g.fill();
@@ -131,13 +131,13 @@ export function drawSheet(g, state, now) {
     const p = toPx(5.2, -2.05);
     g.save();
     g.translate(p.px, p.py);
-    g.strokeStyle = 'rgba(38,84,116,.30)'; g.lineWidth = 3;
+    g.strokeStyle = 'rgba(38,84,116,.42)'; g.lineWidth = 3;
     g.beginPath(); g.arc(0, 0, 40, 0, Math.PI * 2); g.stroke();
     g.lineWidth = 1.6;
     g.beginPath(); g.arc(0, 0, 31, 0, Math.PI * 2); g.stroke();
     g.font = '700 30px Georgia, serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = 'rgba(38,84,116,.34)';
+    g.fillStyle = 'rgba(38,84,116,.46)';
     g.fillText('B', 0, 1);
     g.font = '600 9px Georgia, serif';
     g.fillText('EST. TONIGHT', 0, 52);
@@ -159,6 +159,14 @@ export function drawSheet(g, state, now) {
     g.strokeStyle = style; g.lineWidth = width;
     g.beginPath(); g.moveTo(a.px, a.py); g.lineTo(b.px, b.py); g.stroke();
   };
+  // Painted lane guides under the ice down the delivery half, so the
+  // long slide reads as a measured club sheet, not empty ice.
+  for (const ly of [-1.55, 1.55]) {
+    line(1.2, ly, SHEET.hogX - 0.4, ly, 'rgba(70,120,155,.20)', 2);
+  }
+  for (let tx = 3; tx < SHEET.hogX; tx += 2) {
+    line(tx, -0.28, tx, 0.28, 'rgba(70,120,155,.28)', 2);
+  }
   // Centre line, side lines, hog lines, back line, tee line.
   line(0.4, 0, SHEET.length - 0.4, 0, 'rgba(70,120,155,.35)', 2);
   line(0.4, -SHEET.halfWidth, SHEET.length - 0.4, -SHEET.halfWidth, 'rgba(38,84,116,.55)', 3);
@@ -258,8 +266,8 @@ export function drawSheet(g, state, now) {
   g.restore(); // un-clip ice
 
   // Sheet labels.
-  g.font = '600 11px system-ui, sans-serif';
-  g.fillStyle = 'rgba(190,220,240,.55)';
+  g.font = '700 12.5px system-ui, sans-serif';
+  g.fillStyle = 'rgba(200,228,246,.72)';
   g.textAlign = 'center';
   const hog = toPx(SHEET.hogX, -SHEET.halfWidth);
   g.fillText('HOG LINE', hog.px, hog.py - 16);
