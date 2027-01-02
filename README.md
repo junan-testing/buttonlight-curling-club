@@ -4,8 +4,8 @@
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/junan-testing/buttonlight-curling-club/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 [![reward](https://make.fun/badge/best-curling-game-20261228-2125/junan-testing/buttonlight-curling-club/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 
-A complete top-down curling match for the desktop browser — not a
-one-shot demo. Ember vs Glacier over **four ends** (or a quick two, or
+A complete top-down curling match for the browser, mouse or touch —
+not a one-shot demo. Ember vs Glacier over **four ends** (or a quick two, or
 two players hot-seat on the same screen), six stones a side, with the
 full end-to-end structure of the real game:
 
@@ -25,6 +25,10 @@ full end-to-end structure of the real game:
 - **Sweeping with consequences** — hold and scrub to stretch the slide
   and straighten the curl, brush trail polished into the ice; sweep a
   stone that already has the weight and the hint warns it will run long.
+- **Guided first throw** — your first stone of the match starts with
+  the Draw gold marker already on the weight bar and a hint that walks
+  the delivery: aim, charge to the marker, release, sweep. (Against
+  Pro there is no marker, guided or otherwise.)
 - **Modes and memory** — 4-end match, quick 2-end match, 2-player
   hot-seat, and a local win/loss record against the CPU.
 
@@ -45,7 +49,10 @@ Opening `game/index.html` from a static host works the same way.
 
 ## How to play
 
-- **Aim** with the mouse. The dotted line is the stone's predicted slide,
+- **Aim** with the mouse. On a touch screen, press and drag: the hold
+  charges weight while your finger sets the line, and releasing throws
+  (drag low on the sheet so your finger stays off the line). The dotted
+  line is the stone's predicted slide,
   curl included; the dashed ghost is where it would come to rest, and it
   tracks the weight in your hand while you charge. Against the Pro skip
   the line fades out at 60% of the slide distance with no ghost, the
@@ -59,7 +66,7 @@ Opening `game/index.html` from a static host works the same way.
   takeout — and the Guard / Draw / Takeout buttons park a gold marker at
   that weight (the marker is unavailable against the Pro skip; in
   hot-seat both sides keep full aim help).
-- While your stone slides, **hold the mouse and scrub** to sweep: the
+- While your stone slides, **hold and scrub** (mouse or touch) to sweep: the
   brooms polish the ice ahead of the stone, stretching the slide and
   straightening its curl. Holding still is light work — scrubbing is
   what carries a short stone home, and sweeping a stone that already

@@ -35,7 +35,7 @@
   .hammer{color:var(--gold);font-weight:700}
   main{width:min(1280px,98vw);position:relative}
   canvas{width:100%;height:auto;display:block;border-radius:18px;
-    box-shadow:0 24px 60px rgba(0,0,0,.55);cursor:crosshair;touch-action:none}
+    box-shadow:0 24px 60px rgba(0,0,0,.55);cursor:crosshair;touch-action:none;user-select:none;-webkit-user-select:none}
   #banner{position:absolute;left:50%;top:18px;transform:translateX(-50%);
     background:rgba(6,16,27,.78);border:1px solid var(--line);border-radius:999px;
     padding:8px 22px;font-size:17px;font-weight:700;letter-spacing:.04em;
@@ -51,19 +51,19 @@
   .card .rules{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;text-align:left;
     font-size:13px;line-height:1.45;color:#cfe2ee;margin-top:9px}
   .card .rules b{color:var(--gold)}
-  .optrow{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:8px;flex-wrap:wrap}
+  .optrow{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:6px;flex-wrap:wrap}
   .optrow .optlab{font-size:13px;letter-spacing:.2em;color:var(--dim);width:86px;text-align:right}
   .optrow button{padding:6px 15px;font-size:13.5px}
-  #recordLine{color:var(--dim);font-size:13.5px;margin-top:9px}
-  .card h2{font-family:Georgia,serif;font-size:31px;margin:0 0 2px;letter-spacing:.1em}
+  #recordLine{color:var(--dim);font-size:13.5px;margin-top:7px}
+  .card h2{font-family:Georgia,serif;font-size:29px;margin:0 0 2px;letter-spacing:.1em}
   .card h2 .light{color:var(--gold)}
   .card .tag{color:var(--dim);letter-spacing:.3em;font-size:13px;margin-bottom:6px}
-  .card .features{color:var(--gold);font-size:13px;font-weight:600;letter-spacing:.04em;line-height:1.5;margin-bottom:8px}
+  .card .features{color:var(--gold);font-size:13px;font-weight:600;letter-spacing:.04em;line-height:1.5;margin-bottom:6px}
   .card p{color:#cfe2ee;line-height:1.4;margin:5px 0;font-size:14.5px}
   .card .how{background:rgba(255,255,255,.05);border:1px solid var(--line);
-    border-radius:12px;padding:8px 14px;text-align:left;font-size:13.5px;line-height:1.5}
+    border-radius:12px;padding:7px 14px;text-align:left;font-size:13.5px;line-height:1.5}
   .card .how b{color:var(--gold)}
-  .btnrow{display:flex;gap:10px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+  .btnrow{display:flex;gap:10px;justify-content:center;margin-top:10px;flex-wrap:wrap}
   button{font:inherit;font-weight:700;border-radius:999px;border:1px solid var(--line);
     background:rgba(255,255,255,.07);color:var(--ink);padding:10px 22px;cursor:pointer;
     transition:transform .08s,background .15s}
@@ -75,8 +75,8 @@
   button:disabled{opacity:.38;cursor:not-allowed;box-shadow:none}
   button:disabled:hover{background:rgba(255,255,255,.07)}
   .optgroup{background:rgba(255,255,255,.04);border:1px solid var(--line);
-    border-radius:14px;padding:4px 14px 10px;margin-top:10px}
-  details.rulesbox{margin-top:9px;text-align:left}
+    border-radius:14px;padding:3px 14px 8px;margin-top:8px}
+  details.rulesbox{margin-top:7px;text-align:left}
   details.rulesbox summary{cursor:pointer;color:var(--gold);font-size:13.5px;
     font-weight:700;letter-spacing:.06em;text-align:center;list-style:none}
   details.rulesbox summary::-webkit-details-marker{display:none}
@@ -109,6 +109,14 @@
   .pip.left-ember{background:var(--ember);border-color:#ffb08c}
   .pip.left-glacier{background:var(--glacier);border-color:#a5dcf2}
   .pip.used{opacity:.22}
+  .steps{display:flex;gap:6px;justify-content:center;margin:7px 0 2px;flex-wrap:nowrap}
+  .step{display:flex;align-items:center;gap:7px;background:rgba(250,199,44,.08);
+    border:1px solid rgba(250,199,44,.35);border-radius:999px;padding:4px 11px 4px 5px;white-space:nowrap;
+    font-size:13px;font-weight:700;color:var(--ink)}
+  .step .n{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;
+    border-radius:50%;background:var(--gold);color:#3a2a00;font-size:12.5px;font-weight:800}
+  .step small{color:var(--dim);font-weight:500}
+  #playBtn{font-size:18px;padding:14px 46px;letter-spacing:.02em}
   [hidden]{display:none !important}
 </style>
 </head>
@@ -137,13 +145,18 @@
       <h2>BUTTON<span class="light">LIGHT</span></h2>
       <div class="tag">CURLING CLUB · EST. TONIGHT</div>
       <div class="features">4 ends · hammer &amp; blank ends · five-stone rule · CPU skip proves 16–44 shots · Rookie / Club / Pro · quick match · 2-player hot-seat</div>
+      <div class="steps" aria-label="How to play in three steps">
+        <span class="step"><span class="n">1</span>Aim <small>set the line</small></span>
+        <span class="step"><span class="n">2</span>Hold &amp; release <small>to the gold marker</small></span>
+        <span class="step"><span class="n">3</span>Sweep <small>hold + scrub</small></span>
+      </div>
       <p>Six stones a side, last stone — the <b>hammer</b> — changes hands
          with every score. <span id="hammerNote">You start with the hammer in end 1.</span></p>
       <div class="how">
-        <b>Aim</b> with the mouse · <b>hold &amp; release</b> to throw with weight ·
-        <b>Esc / right-click</b> cancels a charge<br>
+        <b>Aim</b> with the mouse (touch: drag while you hold) · <b>hold &amp; release</b> to throw ·
+        <b>Esc / right-click</b> cancels<br>
         <b>A / D</b> or mouse-wheel sets the curl · arrow keys fine-tune the line<br>
-        While your stone slides, <b>hold the mouse (or Space) and scrub</b> to sweep it farther &amp; straighter
+        While it slides, <b>hold and scrub</b> (mouse, touch, or Space) to sweep farther &amp; straighter
       </div>
       <details class="rulesbox">
         <summary>House rules — hammer, blank, steal, five-stone</summary>
@@ -213,7 +226,7 @@
     <button id="pauseBtn">Pause</button>
     <button id="restartBtn">Restart</button>
   </div>
-  <div class="hint" id="hint"><b>Mouse</b> aims · <b>hold &amp; release</b> throws ·
+  <div class="hint" id="hint"><b>Mouse / touch-drag</b> aims · <b>hold &amp; release</b> throws ·
     <b>A/D</b> curl · <b>←→↑↓</b> fine aim · while sliding <b>hold + scrub</b> to sweep ·
     <b>P</b> pause · <b>M</b> mute</div>
 </footer>

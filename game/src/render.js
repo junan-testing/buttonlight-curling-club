@@ -24,13 +24,13 @@ function makePebbleTile() {
   const c = document.createElement('canvas');
   c.width = c.height = 220;
   const g = c.getContext('2d');
-  g.fillStyle = '#c9dde9';
+  g.fillStyle = '#b7d0e2';
   g.fillRect(0, 0, 220, 220);
   let seed = 1234567;
   const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   for (let i = 0; i < 2600; i++) {
     const x = rnd() * 220, y = rnd() * 220, r = 0.6 + rnd() * 1.7;
-    g.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,.5)' : 'rgba(150,180,200,.28)';
+    g.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,.5)' : 'rgba(110,150,180,.38)';
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
   }
   for (let i = 0; i < 130; i++) { // faint skate scratches
@@ -87,7 +87,7 @@ export function drawSheet(g, state, now) {
   g.shadowColor = 'rgba(0,0,0,.65)';
   g.shadowBlur = 34; g.shadowOffsetY = 14;
   roundRect(g, top.px - 10, top.py - 10, sheetW + 20, sheetH + 20, 18);
-  g.fillStyle = '#274b63';
+  g.fillStyle = '#1c3c54';
   g.fill();
   g.restore();
   roundRect(g, top.px, top.py, sheetW, sheetH, 12);
@@ -96,22 +96,35 @@ export function drawSheet(g, state, now) {
   g.fillStyle = g.createPattern(pebbleTile, 'repeat');
   g.fillRect(top.px, top.py, sheetW, sheetH);
   const sheen = g.createLinearGradient(top.px, top.py, bot.px, bot.py);
-  sheen.addColorStop(0, 'rgba(190,225,245,.34)');
+  sheen.addColorStop(0, 'rgba(170,212,240,.22)');
   sheen.addColorStop(0.45, 'rgba(255,255,255,.05)');
-  sheen.addColorStop(0.72, 'rgba(140,190,225,.20)');
+  sheen.addColorStop(0.72, 'rgba(120,175,218,.14)');
   sheen.addColorStop(1, 'rgba(255,255,255,.10)');
   g.fillStyle = sheen;
   g.fillRect(top.px, top.py, sheetW, sheetH);
+  // Cold blue falloff toward the sheet edges, so the ice reads deep at
+  // the boards and bright down the middle where the stones run.
+  const edge = g.createLinearGradient(0, top.py, 0, bot.py);
+  edge.addColorStop(0, 'rgba(46,96,138,.30)');
+  edge.addColorStop(0.22, 'rgba(46,96,138,0)');
+  edge.addColorStop(0.78, 'rgba(46,96,138,0)');
+  edge.addColorStop(1, 'rgba(46,96,138,.30)');
+  g.fillStyle = edge;
+  g.fillRect(top.px, top.py, sheetW, sheetH);
+  roundRect(g, top.px + 1.5, top.py + 1.5, sheetW - 3, sheetH - 3, 11);
+  g.strokeStyle = 'rgba(26,64,94,.65)';
+  g.lineWidth = 3;
+  g.stroke();
 
   // Club name ghosted into the ice, the way rinks paint it under the surface.
   g.save();
   g.translate(toPx(8.6, -1.62).px, toPx(0, -1.62).py);
   g.font = '700 34px Georgia, "Times New Roman", serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = 'rgba(38,84,116,.07)';
+  g.fillStyle = 'rgba(30,72,104,.11)';
   g.fillText('B U T T O N L I G H T', 0, -4);
   g.font = '600 13px Georgia, serif';
-  g.fillStyle = 'rgba(38,84,116,.09)';
+  g.fillStyle = 'rgba(30,72,104,.13)';
   g.fillText('· C U R L I N G   C L U B ·', 0, 24);
   g.restore();
 
@@ -131,13 +144,13 @@ export function drawSheet(g, state, now) {
     const p = toPx(5.2, -2.05);
     g.save();
     g.translate(p.px, p.py);
-    g.strokeStyle = 'rgba(38,84,116,.42)'; g.lineWidth = 3;
+    g.strokeStyle = 'rgba(30,72,104,.55)'; g.lineWidth = 3;
     g.beginPath(); g.arc(0, 0, 40, 0, Math.PI * 2); g.stroke();
     g.lineWidth = 1.6;
     g.beginPath(); g.arc(0, 0, 31, 0, Math.PI * 2); g.stroke();
     g.font = '700 30px Georgia, serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = 'rgba(38,84,116,.46)';
+    g.fillStyle = 'rgba(30,72,104,.58)';
     g.fillText('B', 0, 1);
     g.font = '600 9px Georgia, serif';
     g.fillText('EST. TONIGHT', 0, 52);
@@ -145,11 +158,11 @@ export function drawSheet(g, state, now) {
     const q = toPx(5.2, 2.05);
     g.save();
     g.translate(q.px, q.py);
-    g.strokeStyle = 'rgba(38,84,116,.22)'; g.lineWidth = 3;
+    g.strokeStyle = 'rgba(30,72,104,.34)'; g.lineWidth = 3;
     g.beginPath(); g.arc(0, 0, 40, 0, Math.PI * 2); g.stroke();
     g.font = '700 17px Georgia, serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = 'rgba(38,84,116,.26)';
+    g.fillStyle = 'rgba(30,72,104,.38)';
     g.fillText('⚒', 0, 1);
     g.restore();
   }
@@ -162,15 +175,15 @@ export function drawSheet(g, state, now) {
   // Painted lane guides under the ice down the delivery half, so the
   // long slide reads as a measured club sheet, not empty ice.
   for (const ly of [-1.55, 1.55]) {
-    line(1.2, ly, SHEET.hogX - 0.4, ly, 'rgba(70,120,155,.20)', 2);
+    line(1.2, ly, SHEET.hogX - 0.4, ly, 'rgba(52,102,140,.30)', 2);
   }
   for (let tx = 3; tx < SHEET.hogX; tx += 2) {
-    line(tx, -0.28, tx, 0.28, 'rgba(70,120,155,.28)', 2);
+    line(tx, -0.28, tx, 0.28, 'rgba(52,102,140,.40)', 2);
   }
   // Centre line, side lines, hog lines, back line, tee line.
-  line(0.4, 0, SHEET.length - 0.4, 0, 'rgba(70,120,155,.35)', 2);
-  line(0.4, -SHEET.halfWidth, SHEET.length - 0.4, -SHEET.halfWidth, 'rgba(38,84,116,.55)', 3);
-  line(0.4, SHEET.halfWidth, SHEET.length - 0.4, SHEET.halfWidth, 'rgba(38,84,116,.55)', 3);
+  line(0.4, 0, SHEET.length - 0.4, 0, 'rgba(52,102,140,.45)', 2);
+  line(0.4, -SHEET.halfWidth, SHEET.length - 0.4, -SHEET.halfWidth, 'rgba(26,64,94,.75)', 3.5);
+  line(0.4, SHEET.halfWidth, SHEET.length - 0.4, SHEET.halfWidth, 'rgba(26,64,94,.75)', 3.5);
   for (const hx of [SHEET.hogX]) {
     const a = toPx(hx, -SHEET.halfWidth), b = toPx(hx, SHEET.halfWidth);
     g.fillStyle = 'rgba(197,48,49,.20)';
@@ -183,18 +196,18 @@ export function drawSheet(g, state, now) {
   // The house: blue, white, red rings and the button.
   const tee = toPx(SHEET.teeX, 0);
   const rings = [
-    [SHEET.houseR, '#2e6da4'], [SHEET.houseR * 0.72, '#f4f8fa'],
-    [SHEET.houseR * 0.44, '#c53031'], [SHEET.houseR * 0.16, '#f4f8fa'],
+    [SHEET.houseR, '#1d5da6'], [SHEET.houseR * 0.72, '#f7fafc'],
+    [SHEET.houseR * 0.44, '#d42427'], [SHEET.houseR * 0.16, '#f7fafc'],
   ];
   for (const [r, colour] of rings) {
     g.beginPath();
     g.arc(tee.px, tee.py, r * SCALE, 0, Math.PI * 2);
     g.fillStyle = colour;
-    g.globalAlpha = 0.88;
+    g.globalAlpha = 0.96;
     g.fill();
     g.globalAlpha = 1;
-    g.strokeStyle = 'rgba(20,50,75,.35)';
-    g.lineWidth = 1.5;
+    g.strokeStyle = 'rgba(14,40,64,.55)';
+    g.lineWidth = 2;
     g.stroke();
   }
   g.beginPath();
@@ -267,7 +280,7 @@ export function drawSheet(g, state, now) {
 
   // Sheet labels.
   g.font = '700 12.5px system-ui, sans-serif';
-  g.fillStyle = 'rgba(200,228,246,.72)';
+  g.fillStyle = 'rgba(214,236,250,.9)';
   g.textAlign = 'center';
   const hog = toPx(SHEET.hogX, -SHEET.halfWidth);
   g.fillText('HOG LINE', hog.px, hog.py - 16);
@@ -322,7 +335,7 @@ export function drawAim(g, state) {
     const p = toPx(end.x, end.y);
     const r = SHEET.stoneR * SCALE;
     g.beginPath(); g.arc(p.px, p.py, r, 0, Math.PI * 2);
-    g.strokeStyle = 'rgba(16,74,105,.95)'; g.lineWidth = 3;
+    g.strokeStyle = 'rgba(10,58,86,.98)'; g.lineWidth = 3.6;
     g.setLineDash([5, 5]); g.stroke(); g.setLineDash([]);
     g.beginPath(); g.arc(p.px, p.py, 3, 0, Math.PI * 2);
     g.fillStyle = '#104a69'; g.fill();
@@ -363,8 +376,8 @@ export function drawStone(g, s, opts = {}) {
 
   // Contact shadow, offset like arena light from the upper left.
   g.beginPath();
-  g.ellipse(px + 5, py + 8, r * 0.98, r * 0.82, 0, 0, Math.PI * 2);
-  g.fillStyle = 'rgba(10,30,48,.34)';
+  g.ellipse(px + 6, py + 9, r * 1.02, r * 0.86, 0, 0, Math.PI * 2);
+  g.fillStyle = 'rgba(8,26,42,.46)';
   g.fill();
 
   if (opts.highlight) {
@@ -382,14 +395,14 @@ export function drawStone(g, s, opts = {}) {
   const body = g.createRadialGradient(px - r * 0.38, py - r * 0.42, r * 0.15, px, py, r);
   body.addColorStop(0, '#f2f5f7');
   body.addColorStop(0.55, '#c3ced6');
-  body.addColorStop(0.85, '#8fa2af');
-  body.addColorStop(1, '#6d8291');
+  body.addColorStop(0.85, '#8299a9');
+  body.addColorStop(1, '#58707f');
   g.beginPath(); g.arc(px, py, r, 0, Math.PI * 2);
   g.fillStyle = body; g.fill();
-  g.strokeStyle = 'rgba(40,60,78,.55)'; g.lineWidth = 1.4; g.stroke();
+  g.strokeStyle = 'rgba(28,46,62,.8)'; g.lineWidth = 1.8; g.stroke();
   // Team colour band around the granite, readable at a glance.
-  g.beginPath(); g.arc(px, py, r - 2.5, 0, Math.PI * 2);
-  g.strokeStyle = team.handle; g.lineWidth = 3.2; g.stroke();
+  g.beginPath(); g.arc(px, py, r - 3, 0, Math.PI * 2);
+  g.strokeStyle = team.handle; g.lineWidth = 4.6; g.stroke();
 
   g.save();
   g.beginPath(); g.arc(px, py, r - 1, 0, Math.PI * 2); g.clip();

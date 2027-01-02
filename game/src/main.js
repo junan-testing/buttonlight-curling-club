@@ -4,10 +4,11 @@
 // throws first; whoever scores hands the hammer over, a blank end keeps
 // it where it is, and a tie after four ends plays an extra end.
 //
-// Player delivery: mouse aims, A/D (or the wheel) sets curl, holding the
-// mouse charges weight and releasing throws. While the stone slides,
-// holding and scrubbing the mouse works the brooms — sweeping stretches
-// the slide and straightens the curl, exactly as the physics models it.
+// Player delivery: the mouse aims, A/D (or the wheel) sets curl, holding
+// charges weight and releasing throws; touch merges aim into the hold
+// (press, drag the line, release). While the stone slides, holding and
+// scrubbing works the brooms — sweeping stretches the slide and
+// straightens the curl, exactly as the physics models it.
 
 import { SHEET, MATCH, PHYSICS, TEAMS, DIFFICULTY } from './config.js';
 import {
@@ -111,11 +112,24 @@ function beginTurn() {
   state.calledWeight = null;
   if (isHuman(state.turn)) {
     state.phase = 'aiming';
+    // Guided first throw: each human's first stone of the match starts
+    // with the Draw gold marker already parked on the weight bar, so a
+    // new player only has to aim, charge to the marker and release.
+    // Against the Pro skip there is no marker, guided or otherwise —
+    // reduced aim help is the point of Pro. Hot-seat guides both sides.
+    const guided = state.end === 1 && state.thrown[state.turn] === 0
+      && !proAssistOff();
+    if (guided) {
+      const speed = Math.sqrt(2 * PHYSICS.friction * (SHEET.teeX - SHEET.hackX));
+      state.calledWeight = speedToPower(speed);
+    }
     updateAimPreview();
     const who = state.mode === 'hotseat' ? `${TEAMS[state.turn].name} to throw. ` : '';
-    hint(stonesLeft(state.turn) === 1 && state.hammer === state.turn
-      ? `${who}Last stone — the hammer. Make it count.`
-      : `${who}Aim with the mouse, hold to charge weight, release to throw.`);
+    hint(guided
+      ? `${who}First stone, guided: aim the line, hold to charge to the gold marker, release — then hold + scrub to sweep it home.`
+      : stonesLeft(state.turn) === 1 && state.hammer === state.turn
+        ? `${who}Last stone — the hammer. Make it count.`
+        : `${who}Aim with the mouse, hold to charge weight, release to throw.`);
   } else {
     state.phase = 'aiAim';
     state.aiTimer = 1.15;
@@ -167,7 +181,7 @@ function deliver(team, angle, speed, spin, call = '') {
   state.lastThrowCall = call;
   audio.release();
   hint(isHuman(team)
-    ? 'Sweep! Hold the mouse and scrub to carry it farther and straighter.'
+    ? 'Sweep! Hold and scrub to carry it farther and straighter.'
     : 'Glacier stone away…');
   syncHud();
 }
@@ -476,7 +490,7 @@ function advance(dt) {
         hint('Easy — it’ll run long. Let off the brooms.');
       } else if (!runLong && sweepWarned) {
         sweepWarned = false;
-        hint('Sweep! Hold the mouse and scrub to carry it farther and straighter.');
+        hint('Sweep! Hold and scrub to carry it farther and straighter.');
       }
     }
 
@@ -569,6 +583,9 @@ function frame(now) {
 // ---------- input ----------
 
 let lastMouse = null;
+// The one pointer currently driving a charge or the brooms. A second
+// finger (or a stray second button) never joins in mid-delivery.
+let activePointer = null;
 
 function canvasPos(event) {
   const rect = canvas.getBoundingClientRect();
@@ -578,17 +595,27 @@ function canvasPos(event) {
   };
 }
 
-canvas.addEventListener('mousemove', (event) => {
+function aimAt(px, py) {
+  const w = toWorld(px, py);
+  state.aim.angle = clamp(Math.atan2(w.y, Math.max(2.5, w.x - SHEET.hackX)), -0.17, 0.17);
+  updateAimPreview();
+}
+
+// One pointer path for mouse and touch. Mouse keeps the classic split —
+// move to aim, hold to charge, release to throw. Touch has no hover, so
+// it merges the two: press to start charging, drag to set the line while
+// the weight builds, release to throw. Either way, holding and scrubbing
+// while the stone slides works the brooms.
+canvas.addEventListener('pointermove', (event) => {
   const { px, py } = canvasPos(event);
-  if (lastMouse) {
+  if (lastMouse && (event.pointerType === 'mouse' || event.pointerId === activePointer)) {
     scrubEnergy = clamp(scrubEnergy + Math.hypot(px - lastMouse.px, py - lastMouse.py) / 260, 0, 0.45);
   }
   lastMouse = { px, py };
-  if (state.phase === 'aiming' && !state.aim.charging) {
-    const w = toWorld(px, py);
-    state.aim.angle = clamp(Math.atan2(w.y, Math.max(2.5, w.x - SHEET.hackX)), -0.17, 0.17);
-    updateAimPreview();
-  }
+  if (state.phase !== 'aiming') return;
+  if (!state.aim.charging && event.pointerType === 'mouse') aimAt(px, py);
+  else if (state.aim.charging && event.pointerId === activePointer
+      && state.aim.chargeSource === 'touch') aimAt(px, py);
 });
 
 function cancelCharge() {
@@ -602,35 +629,68 @@ function cancelCharge() {
 }
 
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
-
+// Right-click cancels a charge — including while the left button is held,
+// which pointerdown alone cannot see (it fires once per pointer).
 canvas.addEventListener('mousedown', (event) => {
+  if (event.button === 2 && !state.paused) {
+    cancelCharge();
+    event.preventDefault();
+  }
+});
+
+canvas.addEventListener('pointerdown', (event) => {
   audio.ensure();
   if (state.paused) return;
-  if (event.button === 2) {           // right-click cancels a charge
+  if (event.pointerType === 'mouse' && event.button === 2) { // right-click cancels
     cancelCharge();
     event.preventDefault();
     return;
   }
-  if (event.button !== 0) return;      // only the left button plays
+  if (event.button !== 0) return;      // only the primary button / finger plays
+  if (activePointer !== null) return;   // one pointer at a time
   if (state.phase === 'aiming' && !state.aim.charging) {
     state.aim.charging = true;
-    state.aim.chargeSource = 'mouse';
+    state.aim.chargeSource = event.pointerType === 'touch' ? 'touch' : 'mouse';
     state.aim.power = 0;
+    activePointer = event.pointerId;
+    if (event.pointerType === 'touch') {
+      const { px, py } = canvasPos(event);
+      lastMouse = { px, py };
+      aimAt(px, py);                   // the line starts under the finger
+    }
   } else if (state.phase === 'sliding') {
     sweepHeld = true;
+    activePointer = event.pointerId;
+    lastMouse = canvasPos(event);
   }
-  event.preventDefault();
+  if (activePointer === event.pointerId) {
+    try { canvas.setPointerCapture(event.pointerId); } catch { /* already gone */ }
+  }
+  // No preventDefault here: it would suppress the compatibility mouse
+  // events the right-click cancel below listens for.
 });
 
-window.addEventListener('mouseup', (event) => {
-  if (event.button !== 0) return;      // releasing any other button never throws
+window.addEventListener('pointerup', (event) => {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  if (activePointer !== null && event.pointerId !== activePointer) return;
+  activePointer = null;
   if (state.paused) { cancelCharge(); sweepHeld = false; return; }
   if (state.phase === 'aiming' && state.aim.charging
-      && state.aim.chargeSource === 'mouse') {
+      && (state.aim.chargeSource === 'mouse' || state.aim.chargeSource === 'touch')) {
     state.aim.charging = false;
     state.aim.chargeSource = null;
     const power = Math.max(state.aim.power, 0.04);
     deliver(state.turn, state.aim.angle, powerToSpeed(power), state.aim.spin);
+  }
+  sweepHeld = false;
+});
+
+// The system took the pointer away (call, gesture, palm): never throw.
+window.addEventListener('pointercancel', (event) => {
+  if (activePointer !== null && event.pointerId !== activePointer) return;
+  activePointer = null;
+  if (state.aim.chargeSource === 'mouse' || state.aim.chargeSource === 'touch') {
+    cancelCharge();
   }
   sweepHeld = false;
 });
